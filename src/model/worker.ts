@@ -4,6 +4,7 @@ import { env, pipeline } from '@huggingface/transformers';
 import { MODEL_ID } from './config';
 import { configureLocalModel } from './policy';
 import { alignTokens, type NerEntity } from '../detection/ner';
+import { mergeChunkEntities, planChunks } from '../detection/ner/chunks';
 import type { TokenClassificationPipelineType } from '@huggingface/transformers';
 
 let classifier: TokenClassificationPipelineType | undefined;
@@ -23,20 +24,16 @@ self.onmessage = async (event: MessageEvent<Request>) => {
         }
       });
     }
-    const items: Array<NerEntity & {offset:number}> = [];
-    // Small chunks prevent silently truncating long documents at the tokenizer limit.
-    for (let start = 0; start < text.length;) {
-      let end = Math.min(start + 400, text.length);
-      if (end < text.length) {
-        const boundary = Math.max(text.lastIndexOf('。',end), text.lastIndexOf('。',end-100), text.lastIndexOf('\n',end));
-        if (boundary > start + 200 && boundary < end) end = boundary + 1;
-      }
-      self.postMessage({kind:'status', job, message:t('ai.analysisProgress',{percent:Math.round(start / Math.max(text.length,1)*100)})});
-      const segment=text.slice(start,end);
+    // Small overlapping chunks avoid tokenizer truncation without missing names cut at a chunk edge.
+    const chunks = planChunks(text);
+    const perChunk: NerEntity[][] = [];
+    for (const chunk of chunks) {
+      self.postMessage({kind:'status', job, message:t('ai.analysisProgress',{percent:Math.round(chunk.start / Math.max(text.length,1)*100)})});
+      const segment=text.slice(chunk.start,chunk.end);
       const output = await classifier(segment, { ignore_labels: [] }) as NerEntity[];
-      for (const item of alignTokens(segment,output)) items.push({...item,offset:start});
-      start = end;
+      perChunk.push(alignTokens(segment,output));
     }
+    const items = mergeChunkEntities(chunks,perChunk);
     self.postMessage({kind:'result', job, items});
   } catch {
     // Do not send exception details: third-party errors can contain the source text.
