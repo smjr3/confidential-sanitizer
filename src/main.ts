@@ -3,7 +3,7 @@ import { detectRules } from './detection/regex';
 import { mapNerEntities } from './detection/ner';
 import { addManual } from './detection/manual';
 import { CATEGORIES, CATEGORY_LABELS, type Candidate, type Category } from './detection/types';
-import { applyAssignments, assignments, withCategories } from './anonymize';
+import { applyAssignments, assignments, withCategories, type Assignment } from './anonymize';
 import { mappingFromAssignments, mappingCsv, mappingTsv, type MappingRow } from './anonymize/report';
 import { mergeCandidates } from './detection/state';
 import type { Method } from './detection/types';
@@ -11,7 +11,7 @@ import { CandidateTable } from './ui/candidates';
 import { ModelLoader } from './model/loader';
 import { appBase } from './model/config';
 import { modelAvailable } from './model/availability';
-import { MAX_LENGTH } from './security/policy';
+import { MAX_LENGTH, formatLimit } from './security/policy';
 import { t } from './content/text';
 import { appTemplate } from './ui/template';
 import { showLocalAi } from './ui/features';
@@ -48,6 +48,7 @@ document.addEventListener('keydown',event=>{
 });
 function setInputView(review:boolean,focusTab=false):void {
   $('edit-pane').hidden=review;$('review-pane').hidden=!review;
+  if(review&&previewDirty)renderPreview();
   for(const [id,active] of [['tab-edit',!review],['tab-review',review]] as const){
     const tab=$<HTMLButtonElement>(id);tab.setAttribute('aria-selected',String(active));tab.tabIndex=active?0:-1;
     if(active&&focusTab)tab.focus({preventScroll:true});
@@ -112,15 +113,55 @@ function setAllCategories(enabled:boolean): void {
 $('select-all-categories').addEventListener('click', () => setAllCategories(true));
 $('clear-all-categories').addEventListener('click', () => setAllCategories(false));
 
+let previewSpans:Assignment[]=[];
+let previewDirty=true;
+/** Characters per preview block. Blocks end at line breaks so the visible layout is unchanged. */
+const PREVIEW_BLOCK=4000;
+function renderPreview(): void {
+  previewDirty=false;
+  const preview = $('highlight');
+  const previewScroll=preview.scrollTop;
+  if (!source.value) { preview.textContent = t('view.empty'); return; }
+  // Off-screen blocks skip layout (content-visibility), which keeps long texts responsive.
+  const fragment=document.createDocumentFragment();
+  let block=document.createElement('div'),blockSize=0;
+  block.className='preview-block';
+  const appendText=(text:string):void => {
+    while (text) {
+      const breakAt=blockSize+text.length>PREVIEW_BLOCK ? text.indexOf('\n',Math.max(0,PREVIEW_BLOCK-blockSize-1)) : -1;
+      if (breakAt<0) { block.append(text); blockSize+=text.length; return; }
+      block.append(text.slice(0,breakAt+1));
+      fragment.append(block);
+      block=document.createElement('div');block.className='preview-block';blockSize=0;
+      text=text.slice(breakAt+1);
+    }
+  };
+  let cursor = 0;
+  for (const {candidate:item,replacement} of previewSpans) {
+    appendText(source.value.slice(cursor,item.start));
+    const mark = document.createElement('mark');
+    mark.textContent = item.text;
+    mark.dataset.method = item.method;
+    mark.title = t('candidate.previewTitle',{category:CATEGORY_LABELS[item.category],replacement});
+    block.append(mark);blockSize+=item.text.length;
+    cursor = item.end;
+  }
+  appendText(source.value.slice(cursor));
+  if (block.childNodes.length) fragment.append(block);
+  preview.replaceChildren(fragment);
+  preview.scrollTop=previewScroll;
+}
 function refresh(): void {
   renderVersion++;
   updateCheckButtons();
-  $('length').textContent = t('input.length',{count:source.value.length,max:MAX_LENGTH});
+  $('length').textContent = t('input.length',{count:source.value.length,max:formatLimit(MAX_LENGTH)});
   $('category-filter-count').textContent = selectedCategories.size === CATEGORIES.length ? t('filter.all') : t('filter.selected',{count:selectedCategories.size});
   const visible=preferImported(candidates);
   const effective = withCategories(visible, selectedCategories);
   const spans=assignments(effective,dictionary?.reserved);
-  output.value=checked ? applyAssignments(source.value,spans) : '';
+  const nextOutput=checked ? applyAssignments(source.value,spans) : '';
+  // Re-assigning an identical long value still forces the browser to lay the textarea out again.
+  if (output.value!==nextOutput) output.value=nextOutput;
   report=mappingFromAssignments(spans);
   const copy = $<HTMLButtonElement>('copy');
   copy.disabled = !checked || !source.value;
@@ -128,23 +169,10 @@ function refresh(): void {
   copy.textContent = t('button.copy');
   $('copy-feedback').textContent = '';
   $('mapping-feedback').textContent = '';
-  const preview = $('highlight');
-  const previewScroll=preview.scrollTop;
-  preview.replaceChildren();
   $<HTMLElement>('output-warning').hidden = !checked || !source.value || spans.length > 0;
-  let cursor = 0;
-  for (const {candidate:item,replacement} of spans) {
-    preview.append(document.createTextNode(source.value.slice(cursor,item.start)));
-    const mark = document.createElement('mark');
-    mark.textContent = item.text;
-    mark.dataset.method = item.method;
-    mark.title = t('candidate.previewTitle',{category:CATEGORY_LABELS[item.category],replacement});
-    preview.append(mark);
-    cursor = item.end;
-  }
-  preview.append(document.createTextNode(source.value.slice(cursor)));
-  if (!source.value) preview.textContent = t('view.empty');
-  preview.scrollTop=previewScroll;
+  previewSpans=spans;
+  // Laying out the highlighted copy of a long text is the slowest step, so only do it while it is visible.
+  if (!$('review-pane').hidden) renderPreview(); else previewDirty=true;
   const groupCount=table.update(visible,spans,selectedCategories);
   $('count').textContent=t('candidates.summary',{groups:groupCount,count:spans.length});
   $('replacement-total').textContent=t('candidates.count',{count:spans.length});

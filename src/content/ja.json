@@ -147,7 +147,7 @@
     "restore.fromCsv": "CSV：{name} · {count}件",
     "restore.done": "{count}箇所を元に戻しました。",
     "restore.unresolved": " リストにない記号：{tokens}（そのまま残しています）",
-    "restore.csvLarge": "CSVは2MB以内、対応は5,000件以内にしてください。",
+    "restore.csvLarge": "CSVは{mb}MB以内、対応は{rows}件以内にしてください。",
     "restore.csvInvalid": "CSVの形式または値が正しくありません。このアプリの置換リストを使用してください。",
     "restore.csvHeader": "CSVに「元の文字列」「置換先」の列が必要です。",
     "restore.conflict": "「{replacement}」に複数の元の文字列が対応しています。置換リストの重複を解消してください。",

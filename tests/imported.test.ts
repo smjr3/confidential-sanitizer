@@ -1,3 +1,4 @@
+import { MAX_CSV_ROWS } from '../src/security/policy';
 import { expect,it } from 'vitest';
 import { ImportedDictionary,preferImported } from '../src/detection/imported';
 import { applyAssignments,assignments } from '../src/anonymize';
@@ -39,7 +40,7 @@ it('deduplicates identical rows and rejects conflicting, ineffective and excessi
     [{original:'顧客',replacement:'顧客'}],
     [{original:' ',replacement:'<ORG_01>'}],
     [{original:'顧客',replacement:' padded '}],
-    Array(5001).fill(row)
+    Array(MAX_CSV_ROWS+1).fill(row)
   ])expect(()=>new ImportedDictionary(rows)).toThrow();
 });
 it('falls back to OTHER for unknown codes without changing the custom replacement',()=>{

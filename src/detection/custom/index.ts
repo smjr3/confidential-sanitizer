@@ -1,5 +1,5 @@
 import { t } from '../../content/text';
-import { MAX_LENGTH } from '../../security/policy';
+import { MAX_LENGTH, formatLimit } from '../../security/policy';
 import { detectionView } from '../regex';
 import { foldForMatch } from '../imported/fold';
 import { CATEGORIES, candidate, type Candidate, type Category } from '../types';
@@ -12,7 +12,8 @@ export const CUSTOM_RULES_FORMAT = 'confidential-sanitizer-rules-v1';
 export const MAX_CUSTOM_RULES = 500;
 export const MAX_PATTERN_LENGTH = 200;
 export const MAX_RULES_FILE_BYTES = 512 * 1024;
-const MAX_MATCHES = 20_000;
+/** At most one match per input character (scales with MAX_LENGTH). */
+const MAX_MATCHES = MAX_LENGTH;
 
 /** Returns an error message for an invalid rule, or null when the rule can be used. */
 export function ruleError(rule: CustomRule): string | null {
@@ -54,7 +55,7 @@ export class CustomRuleSet {
 
   find(text: string): Candidate[] {
     if (!this.compiled.length || !text) return [];
-    if (text.length > MAX_LENGTH) throw new Error(t('import.textLarge', { max: MAX_LENGTH }));
+    if (text.length > MAX_LENGTH) throw new Error(t('import.textLarge', { max: formatLimit(MAX_LENGTH) }));
     const view = detectionView(text);
     const { folded, starts } = foldForMatch(text);
     const found: Candidate[] = [];
