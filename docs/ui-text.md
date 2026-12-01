@@ -51,3 +51,7 @@
 - `vite.config.ts`：ブラウザタブの初期タイトルも同じ文言から生成する。
 
 項目名の誤り・削除はTypeScriptの型検査で検出します。新しい文言を追加するときも、コードに直接文章を書かずJSONに項目を追加してください。
+
+## ローカルAIの表示切替
+
+ローカルAI（ブラウザ内NER）のボタンと説明文は既定で非表示です。非表示中は `*.rulesOnly` の文言（`help.paragraph01.rulesOnly` など）を使います。表示する場合は、起動・ビルド時に環境変数 `VITE_SHOW_LOCAL_AI=true` を指定します（例：`VITE_SHOW_LOCAL_AI=true npm run build`）。検出処理のコードは非表示でも残っています。
