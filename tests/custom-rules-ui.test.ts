@@ -75,3 +75,10 @@ it('keeps the current rules when a file is invalid',async()=>{
   expect(el('custom-status').textContent).toContain(t('custom.fileInvalid'));
   expect(el('custom-rows').children.length).toBe(1);
 });
+it('records the registered spelling for variants in the mapping so restore stays one-to-one',()=>{
+  addRule('term','Acme社','ORG');
+  input('ACME社とＡｃｍｅ社');el('check').click();
+  expect(el('output').value).toBe('<ORG_01>と<ORG_01>');
+  addRule('term','acme社','PERSON');
+  expect(el('custom-status').textContent).toBe(t('custom.duplicate'));
+});

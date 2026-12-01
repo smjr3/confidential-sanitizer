@@ -1,6 +1,7 @@
 import { t } from '../../content/text';
 import { MAX_LENGTH } from '../../security/policy';
 import { detectionView } from '../regex';
+import { foldForMatch } from '../imported/fold';
 import { CATEGORIES, candidate, type Candidate, type Category } from '../types';
 
 /** 'term' is an exact phrase; 'regex' is a JavaScript regular expression matched like the built-in rules. */
@@ -26,14 +27,16 @@ export function ruleError(rule: CustomRule): string | null {
   return null;
 }
 
+/** Terms that differ only in width or case are the same rule, because they match the same text. */
 export function sameRule(a: CustomRule, b: CustomRule): boolean {
-  return a.kind === b.kind && a.pattern === b.pattern;
+  if (a.kind !== b.kind) return false;
+  return a.kind === 'term' ? foldForMatch(a.pattern).folded === foldForMatch(b.pattern).folded : a.pattern === b.pattern;
 }
 
 /** Validated, compiled rules. Rules are only held in memory; persistence is an explicit file export. */
 export class CustomRuleSet {
   readonly rules: readonly CustomRule[];
-  private compiled: { rule: CustomRule; re?: RegExp }[];
+  private compiled: { rule: CustomRule; re?: RegExp; key?: string }[];
   constructor(rules: readonly CustomRule[] = []) {
     if (rules.length > MAX_CUSTOM_RULES) throw new Error(t('custom.tooMany', { max: MAX_CUSTOM_RULES }));
     const unique: CustomRule[] = [];
@@ -43,7 +46,7 @@ export class CustomRuleSet {
       if (!unique.some(item => sameRule(item, rule))) unique.push({ kind: rule.kind, pattern: rule.pattern, category: rule.category });
     }
     this.rules = unique;
-    this.compiled = unique.map(rule => ({ rule, re: rule.kind === 'regex' ? new RegExp(rule.pattern, 'g') : undefined }));
+    this.compiled = unique.map(rule => ({ rule, re: rule.kind === 'regex' ? new RegExp(rule.pattern, 'g') : undefined, key: rule.kind === 'term' ? foldForMatch(rule.pattern).folded : undefined }));
   }
   get size(): number { return this.rules.length; }
   with(rule: CustomRule): CustomRuleSet { return new CustomRuleSet([...this.rules, rule]); }
@@ -53,19 +56,24 @@ export class CustomRuleSet {
     if (!this.compiled.length || !text) return [];
     if (text.length > MAX_LENGTH) throw new Error(t('import.textLarge', { max: MAX_LENGTH }));
     const view = detectionView(text);
+    const { folded, starts } = foldForMatch(text);
     const found: Candidate[] = [];
-    const push = (start: number, end: number, category: Category) => {
+    const push = (start: number, end: number, category: Category, canonical?: string) => {
       if (found.length >= MAX_MATCHES) throw new Error(t('custom.tooManyMatches'));
-      found.push(candidate(text, start, end, category, 'custom'));
+      const item = candidate(text, start, end, category, 'custom');
+      if (canonical !== undefined && item.text !== canonical) item.canonical = canonical;
+      found.push(item);
     };
-    for (const { rule, re } of this.compiled) {
-      if (!re) {
-        // Exact phrase, case and width sensitive, like the replacement list.
-        for (let from = text.indexOf(rule.pattern); from >= 0; from = text.indexOf(rule.pattern, from + rule.pattern.length)) {
-          push(from, from + rule.pattern.length, rule.category);
+    for (const { rule, re, key } of this.compiled) {
+      if (key !== undefined) {
+        // Phrase match that ignores width and ASCII case, like the replacement list.
+        // Variants keep their surface text but share the registered spelling, so they get one placeholder.
+        for (let at = folded.indexOf(key); at >= 0; at = folded.indexOf(key, at + key.length)) {
+          push(starts[at], starts[at + key.length], rule.category, rule.pattern);
         }
         continue;
       }
+      if (!re) continue;
       re.lastIndex = 0;
       for (const match of view.matchAll(re)) {
         if (!match[0]) continue;
