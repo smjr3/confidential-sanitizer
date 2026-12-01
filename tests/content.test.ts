@@ -20,3 +20,8 @@ it('reflects catalog edits in visible labels and escapes markup in attributes',(
     expect(template).not.toContain('<img src=x');
   }finally{catalog.messages['button.check']=label;catalog.messages['input.placeholder']=placeholder;}
 });
+it('names the rule check after what it finds and keeps the help in step with it',()=>{
+  expect(t('button.check')).toBe('機密情報の候補を探す');
+  expect(t('help.paragraph01')).toContain('「機密情報の候補を探す」');
+  expect(t('help.paragraph01.rulesOnly')).toContain('「機密情報の候補を探す」');
+});
