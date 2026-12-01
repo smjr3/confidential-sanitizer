@@ -14,6 +14,7 @@ import { modelAvailable } from './model/availability';
 import { MAX_LENGTH } from './security/policy';
 import { t } from './content/text';
 import { appTemplate } from './ui/template';
+import { showLocalAi } from './ui/features';
 import { setupMappingImport } from './ui/import-mapping';
 import { ImportedDictionary, preferImported } from './detection/imported';
 
@@ -204,7 +205,7 @@ async function runCheck(withAi:boolean):Promise<void> {
     merge([...detectRules(input),...imported],['rule','import']);
     rulesComplete=true;
     clearSelection();
-    if(!withAi){checkStatus.textContent=t('check.rulesDone');return;}
+    if(!withAi){checkStatus.textContent=t(showLocalAi()?'check.rulesDone':'check.rulesDone.rulesOnly');return;}
     checkStatus.textContent=t('check.preparing');
     const available=await modelAvailable(appBase());
     if(run!==nerRun || current!==revision)return;

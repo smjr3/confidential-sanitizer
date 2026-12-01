@@ -16,9 +16,10 @@ beforeEach(async()=>{
   vi.stubGlobal('window',window);
   window.document.body.innerHTML='<div id="app"></div>';
   mocked.available.mockResolvedValue(false);mocked.analyze.mockResolvedValue([]);
+  vi.stubEnv('VITE_SHOW_LOCAL_AI','true');
   await import('../src/main');
 });
-afterEach(async()=>{await window.happyDOM.abort();vi.restoreAllMocks();vi.useRealTimers();vi.unstubAllGlobals();});
+afterEach(async()=>{await window.happyDOM.abort();vi.restoreAllMocks();vi.useRealTimers();vi.unstubAllGlobals();vi.unstubAllEnvs();});
 const el=(id:string)=>window.document.getElementById(id) as any;
 function input(text:string){el('source').value=text;el('source').dispatchEvent(new window.Event('input'));}
 function click(id:string){el(id).click();}
