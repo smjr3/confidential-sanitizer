@@ -62,3 +62,14 @@ describe('NER chunk overlap', () => {
     expect(merged.map(e => [e.entity_group, e.start, e.end, e.score])).toEqual([['PER', 2, 7, .8], ['ORG', 6, 9, .7]]);
   });
 });
+
+describe('NER chunk overlap with long entities', () => {
+  it('keeps the whole detection of an entity longer than half the overlap', () => {
+    const name = '株式会社' + 'え'.repeat(66);
+    for (const shift of [330, 360, 380, 395, 640 - 300]) {
+      const text = 'あ'.repeat(shift) + name + 'い'.repeat(600);
+      const found = analyze(text, [name]);
+      expect(found.map(c => [c.start, c.end])).toEqual([[shift, shift + name.length]]);
+    }
+  });
+});

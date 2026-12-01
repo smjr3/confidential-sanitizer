@@ -27,34 +27,34 @@ export function planChunks(text: string, size = CHUNK_SIZE, overlap = CHUNK_OVER
 }
 
 /**
- * Convert per-window entities to absolute offsets and drop duplicates from the
- * overlaps. Each window owns the span up to the middle of its overlap with the
- * next window; an entity is kept only by the window that owns its start. An
- * entity cut by a window edge therefore always starts in the neighbour's span,
- * where the neighbour sees it whole. Overlapping same-label leftovers are joined.
+ * Convert per-window entities to absolute offsets and reconcile the overlaps.
+ * A detection touching an inner window edge may be cut, so it is dropped when a
+ * detection from another window that does not touch an edge overlaps it. The
+ * remaining same-label detections that overlap are joined, which also removes
+ * duplicates seen by both windows of an overlap.
  */
 export function mergeChunkEntities(chunks: Chunk[], perChunk: NerEntity[][]): Array<NerEntity & { offset: number }> {
-  const kept: NerEntity[] = [];
+  const textEnd = chunks.at(-1)?.end ?? 0;
+  const all: Array<NerEntity & { cut: boolean }> = [];
   chunks.forEach((chunk, index) => {
-    const ownFrom = index === 0 ? chunk.start : Math.floor((chunk.start + chunks[index - 1].end) / 2);
-    const next = chunks[index + 1];
-    const ownTo = next ? Math.floor((next.start + chunk.end) / 2) : chunk.end;
     for (const item of perChunk[index] ?? []) {
       if (!Number.isInteger(item.start) || !Number.isInteger(item.end)) continue;
       const start = chunk.start + item.start!;
       const end = chunk.start + item.end!;
-      if (start < ownFrom || start >= ownTo) continue;
-      kept.push({ ...item, start, end });
+      const cut = (start === chunk.start && chunk.start > 0) || (end === chunk.end && chunk.end < textEnd);
+      all.push({ ...item, start, end, cut });
     }
   });
+  const whole = all.filter(item => !item.cut);
+  const kept = all.filter(item => !item.cut || !whole.some(w => w.start! < item.end! && item.start! < w.end!));
   kept.sort((a, b) => a.start! - b.start! || b.end! - a.end!);
   const merged: NerEntity[] = [];
-  for (const item of kept) {
-    const previous = merged.at(-1);
-    if (previous && previous.entity_group === item.entity_group && item.start! < previous.end!) {
+  for (const { cut: _cut, ...item } of kept) {
+    const previous = [...merged].reverse().find(m => m.entity_group === item.entity_group);
+    if (previous && item.start! < previous.end!) {
       previous.end = Math.max(previous.end!, item.end!);
       previous.score = Math.max(previous.score ?? 0, item.score ?? 0);
-    } else merged.push({ ...item });
+    } else merged.push(item);
   }
   return merged.map(item => ({ ...item, offset: 0 }));
 }
