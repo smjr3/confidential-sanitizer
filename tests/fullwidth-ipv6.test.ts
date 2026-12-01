@@ -28,6 +28,11 @@ describe('full-width digits and dashes', () => {
     expect(view.length).toBe(text.length);
     expect(view).toBe('コーヒー 090-1234-5678 ABC');
   });
+  it('keeps full-width brackets as URL delimiters', () => {
+    const text = '参照（https://example.com）を確認。電話０９０‐１２３４‐５６７８';
+    expect(found(text, 'URL')).toEqual(['https://example.com']);
+    expect(found(text, 'PHONE')).toEqual(['０９０‐１２３４‐５６７８']);
+  });
   it('restores the full-width original from the mapping', () => {
     const text = '電話は０９０‐１２３４‐５６７８です';
     const out = anonymize(text, detectRules(text));

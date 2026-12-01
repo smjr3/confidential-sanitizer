@@ -28,11 +28,12 @@ const rules: Rule[] = [
 // Rule additions live here; avoid collecting client-specific identifiers in source code.
 const DASHES = /[\u2010-\u2015\u2212\u30FC\uFF70]/;
 /**
- * Fold full-width ASCII (Ｕ+FF01–FF5E) to half-width, and dash-like characters between digits to '-'.
+ * Fold full-width alphanumerics and identifier symbols (＠．－＿％＋：／) to half-width,
+ * keeping brackets and punctuation such as ）、！ as delimiters, and dash-like characters between digits to '-'.
  * Every replacement is one UTF-16 unit for one, so offsets stay identical and candidates keep the original surface text.
  */
 export function detectionView(text: string): string {
-  const folded = text.replace(/[\uFF01-\uFF5E]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
+  const folded = text.replace(/[０-９Ａ-Ｚａ-ｚ＠．－＿％＋：／]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
   let out = '';
   for (let i = 0; i < folded.length; i++) {
     const c = folded[i];
