@@ -28,3 +28,17 @@ export function ipv4(value: string): boolean {
   const parts = value.split('.');
   return parts.length === 4 && parts.every(p => /^\d{1,3}$/.test(p) && Number(p) <= 255 && (p.length === 1 || p[0] !== '0'));
 }
+/** IPv6 text form (RFC 4291 §2.2), with an optional /prefix. Rejects the bare unspecified address "::". */
+export function ipv6(value: string): boolean {
+  const [address, prefix, ...rest] = value.split('/');
+  if (rest.length || (prefix !== undefined && !(/^\d{1,3}$/.test(prefix) && Number(prefix) <= 128))) return false;
+  const halves = address.split('::');
+  if (halves.length > 2 || address === '::') return false;
+  const parts = halves.flatMap(h => h ? h.split(':') : []);
+  const tail = parts.at(-1) ?? '';
+  const v4 = tail.includes('.');
+  if (v4 && !ipv4(tail)) return false;
+  if (!parts.slice(0, v4 ? -1 : undefined).every(p => /^[0-9A-Fa-f]{1,4}$/.test(p))) return false;
+  const groups = parts.length + (v4 ? 1 : 0);
+  return halves.length === 2 ? groups <= 7 : groups === 8;
+}

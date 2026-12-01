@@ -1,12 +1,19 @@
 import { candidate, type Candidate, type Category } from '../types';
 import { selectNonOverlapping } from '../overlap';
-import { corporateId, ipv4, luhn, myNumber } from '../validators';
+import { corporateId, ipv4, ipv6, luhn, myNumber } from '../validators';
 
 interface Rule { category: Category; pattern: RegExp; valid?: (value: string, context: string) => boolean; }
+const H = '[0-9A-Fa-f]{1,4}';
+const V4 = '(?:\\d{1,3}\\.){3}\\d{1,3}';
+// Full or compressed IPv6 (optionally with an embedded IPv4 tail or a /prefix); group counts are checked by ipv6().
+const IPV6 = new RegExp(
+  `(?<![\\w.])(?<!(?<!\\w)${H}:|::)(?:(?:${H}:){6}${V4}|(?:${H}:){7}${H}|(?:${H}(?::${H}){0,6})?::(?:(?:${H}:){0,5}${V4}|${H}(?::${H}){0,6})?)(?:\\/\\d{1,3})?(?!\\w|\\.\\d|:[0-9A-Fa-f:])`,
+  'g');
 const rules: Rule[] = [
   { category: 'URL', pattern: /https?:\/\/[^\s<>"'）]+/gi },
   { category: 'EMAIL', pattern: /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi },
   { category: 'IP', pattern: /\b(?:\d{1,3}\.){3}\d{1,3}\b/g, valid: ipv4 },
+  { category: 'IP', pattern: IPV6, valid: ipv6 },
   { category: 'MYNUMBER', pattern: /(?<!\d)(?:\d{12}|\d{4}[ -]\d{4}[ -]\d{4})(?!\d)/g, valid: myNumber },
   { category: 'CORPORATE_ID', pattern: /(?<!\d)\d{13}(?!\d)/g, valid: corporateId },
   { category: 'CREDIT_CARD', pattern: /(?<!\d)(?:\d[ -]?){12,18}\d(?!\d)/g, valid: (value) => /^(?:3[47]|4|5[1-5]|6(?:011|5))/.test(value.replace(/[ -]/g,'')) && luhn(value) },
@@ -19,12 +26,27 @@ const rules: Rule[] = [
 ];
 
 // Rule additions live here; avoid collecting client-specific identifiers in source code.
+const DASHES = /[\u2010-\u2015\u2212\u30FC\uFF70]/;
+/**
+ * Fold full-width ASCII (Ｕ+FF01–FF5E) to half-width, and dash-like characters between digits to '-'.
+ * Every replacement is one UTF-16 unit for one, so offsets stay identical and candidates keep the original surface text.
+ */
+export function detectionView(text: string): string {
+  const folded = text.replace(/[\uFF01-\uFF5E]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
+  let out = '';
+  for (let i = 0; i < folded.length; i++) {
+    const c = folded[i];
+    out += DASHES.test(c) && /\d/.test(folded[i-1] ?? '') && /\d/.test(folded[i+1] ?? '') ? '-' : c;
+  }
+  return out;
+}
 export function detectRules(text: string, extraRules: Rule[] = []): Candidate[] {
   const found: Candidate[] = [];
+  const view = detectionView(text);
   for (const rule of [...rules, ...extraRules]) {
-    for (const match of text.matchAll(rule.pattern)) {
+    for (const match of view.matchAll(rule.pattern)) {
       const value = match[0];
-      if (rule.valid && !rule.valid(value, text)) continue;
+      if (rule.valid && !rule.valid(value, view)) continue;
       found.push(candidate(text, match.index, match.index + value.length, rule.category, 'rule'));
     }
   }
