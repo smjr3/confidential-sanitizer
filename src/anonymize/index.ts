@@ -19,7 +19,8 @@ export function assignments(candidates: Candidate[], reservedValues: Iterable<st
   const counts = new Map<string,number>();
   const reserved = new Set([...reservedValues,...spans.map(item=>item.replacement?.trim()).filter((value):value is string=>!!value)]);
   return spans.map(item => {
-    const key = `${item.category}\u0000${item.text}`;
+    // Width/case variants of a registered term share one placeholder.
+    const key = `${item.category}\u0000${item.canonical ?? item.text}`;
     if (!values.has(key)) {
       let count = (counts.get(item.category) ?? 0) + 1;
       let replacement = item.replacement?.trim();

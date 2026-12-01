@@ -42,3 +42,14 @@ it('outranks a built-in rule on the same span but not a manual choice',()=>{
   expect(assignments([rule,...custom]).map(a=>a.candidate.method)).toEqual(['custom']);
   expect(assignments([rule,...custom,{...custom[0],id:'m',method:'manual',category:'OTHER'}]).map(a=>a.candidate.method)).toEqual(['manual']);
 });
+it('matches terms regardless of width and ASCII case and gives variants one placeholder',()=>{
+  const text='サンプル社とｻﾝﾌﾟﾙ社、ACME社とａｃｍｅ社、Acme社。';
+  const found=new CustomRuleSet([term('サンプル社'),term('Acme社','PRODUCT')]).find(text);
+  expect(found.map(c=>c.text).sort()).toEqual(['ACME社','Acme社','ｻﾝﾌﾟﾙ社','サンプル社','ａｃｍｅ社'].sort());
+  expect(found.find(c=>c.text==='ｻﾝﾌﾟﾙ社')!.canonical).toBe('サンプル社');
+  expect(found.find(c=>c.text==='Acme社')!.canonical).toBeUndefined();
+  expect(applyAssignments(text,assignments(found))).toBe('<ORG_01>と<ORG_01>、<PRODUCT_01>と<PRODUCT_01>、<PRODUCT_01>。');
+});
+it('treats terms that differ only in width or case as the same rule',()=>{
+  expect(new CustomRuleSet([term('Acme'),term('ＡＣＭＥ','PERSON')]).size).toBe(1);
+});
