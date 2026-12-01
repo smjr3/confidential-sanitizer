@@ -41,8 +41,13 @@ describe('context rules', () => {
     expect(found('申請者 山口 翔太（社員番号 A102938）')).toEqual(['PERSON:山口 翔太', 'OTHER:A102938']);
     expect(found('会社名: 青葉システム開発\n住所：東京都港区芝浦3-4-1')).toEqual(['ORG:青葉システム開発', 'LOCATION:東京都港区芝浦3-4-1']);
   });
+  it('keeps hiragana given names after a person label', () => {
+    expect(found('氏名：田中みなみ')).toEqual(['PERSON:田中みなみ']);
+    expect(found('氏名：山田 さくら')).toEqual(['PERSON:山田 さくら']);
+  });
   it('finds credentials with a label or a known shape', () => {
     expect(found('パスワード: Xk9#mPq2vL')).toEqual(['OTHER:Xk9#mPq2vL']);
+    expect(found('Password: Ab9(cdEF)xy')).toEqual(['OTHER:Ab9(cdEF)xy']);
     expect(found('key AKIAIOSFODNN7EXAMPLE')).toEqual(['OTHER:AKIAIOSFODNN7EXAMPLE']);
     expect(found('パスワードは定期的に変更してください。トークンはGitに入れない。Secret `NPM_TOKEN`')).toEqual([]);
   });
@@ -58,5 +63,12 @@ describe('context rules', () => {
     const start = performance.now();
     detectRules(text);
     expect(performance.now() - start).toBeLessThan(3000);
+  });
+  it('strips repeated overlapping titles in linear time', () => {
+    // 代表取締役社長 is one title or 代表取締役 + 社長; a repeated regex group backtracks exponentially.
+    const start = performance.now();
+    detectRules('代表取締役社長'.repeat(200) + '文');
+    detectRules('株式会社A' + '代表取締役社長'.repeat(200) + '文');
+    expect(performance.now() - start).toBeLessThan(1000);
   });
 });

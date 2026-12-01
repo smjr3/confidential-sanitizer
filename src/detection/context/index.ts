@@ -20,7 +20,7 @@ const LEGAL_FORM = '(?:株式会社|有限会社|合同会社|合資会社|合�
 
 /** Leading words that are not part of a name ("本日ABC株式会社"). */
 const LEADING = /^(?:本日|昨日|先日|今日|明日|先週|今週|来週|今回|前回|次回|弊社|当社|貴社|御社|同社|元|旧)/u;
-const TRAILING = /(?:代表取締役社長|代表取締役|取締役|社長|会長|御中|各位|様|殿|宛て?|(?:営業|開発|総務|人事|経理|企画|技術|製造|品質|情報システム|法務|広報|管理|購買|調達|業務|財務)(?:本部|部|課|室|グループ))+$/u;
+const TRAILING = /(?:代表取締役社長|代表取締役|取締役|社長|会長|御中|各位|様|殿|宛て?|(?:営業|開発|総務|人事|経理|企画|技術|製造|品質|情報システム|法務|広報|管理|購買|調達|業務|財務)(?:本部|部|課|室|グループ))$/u;
 /** Words in front of an affix that describe a kind of thing rather than name one. */
 const GENERIC = new Set(`大手 地方 都市 外資 国内 海外 各 同 当 弊 他 主要 系列 関連 取引 協力 某 中央 ネット 地銀 メガ 民間 公立 私立 国立 県立 市立 総合 日系 上場 中小 大 小 本 新 旧 子 親
 コール サポート サービス ヘルプ カスタマー コンタクト データ 配送 物流 情報 管理 運用 監視 研修 研究 開発 技術 オペレーション ショッピング ホーム 医療 健康 文化 市民 県民 区民 地域 防災 保健 福祉 教育 イベント テスト セキュリティ ネットワーク オフィス 物流 流通 受付 窓口 相談 案内 処理 計算 試験 検査 製造 生産 組立 自社 他社 当該 該当 近く 近隣 最寄り 最寄 系 内 全
@@ -55,9 +55,18 @@ function trimName(text: string, start: number, end: number): [number, number] {
   let value = text.slice(start,end);
   const lead = value.match(LEADING);
   if (lead && value.length - lead[0].length >= 2) { start += lead[0].length; value = value.slice(lead[0].length); }
-  const tail = value.match(TRAILING);
-  if (tail && value.length - tail[0].length >= 2) { end -= tail[0].length; }
+  const tail = stripTail(value,TRAILING);
+  if (value.length - tail >= 2) end -= tail;
   return [start,end];
+}
+/**
+ * Length of a run of suffixes at the end of value, stripped one at a time. A repeated
+ * group such as (?:代表取締役|社長)+$ backtracks exponentially on overlapping titles.
+ */
+function stripTail(value: string, single: RegExp): number {
+  let rest = value;
+  for (let m = rest.match(single); m && m[0]; m = rest.match(single)) rest = rest.slice(0,rest.length-m[0].length);
+  return value.length - rest.length;
 }
 const group = (match: RegExpMatchArray, name: string): [number, number] | undefined => match.indices?.groups?.[name];
 
@@ -112,7 +121,8 @@ function facilities(text: string, hits: Hit[]): void {
 function people(text: string, hits: Hit[]): void {
   // Kanji runs are checked against the surname list in code; a regex alternation of
   // hundreds of surnames is far slower on long input.
-  const suffix = new RegExp(`(?:${TITLE}|様|氏|殿|君)+$`,'u');
+  const suffix = new RegExp(`(?:${TITLE}|様|氏|殿|君)$`,'u');
+  const stripSuffix = (value: string) => value.slice(0,value.length-stripTail(value,suffix));
   const hiraHonorific = /^(?:さん|さま|くん|ちゃん)/u;
   const after = /^(?:です|と申します|でございます|から|より|が|は|に|へ|と|の|を|も|、|。|[\s　]|$)/u;
   const notGiven = /(?:商事|物産|工業|銀行|証券|電機|電力|建設|食品|製薬|化学|精機|技研|大学|学園|協会|財団|商店|商会|病院|医院|支店|支社|本店|工場|倉庫|[部課室社店県市区町村駅線港側家邸宅組班係局署所館園校会])$/u;
@@ -120,7 +130,7 @@ function people(text: string, hits: Hit[]): void {
     const run = m[0];
     const s = m.index!;
     const rest = text.slice(s + run.length);
-    let stripped = run.match(suffix)?.[0] ?? '';
+    let stripped = run.slice(stripSuffix(run).length);
     if (stripped.startsWith('様') && SAMA_WORD.test(run.slice(0,run.length-stripped.length))) stripped = '';
     const core = run.slice(0, run.length - stripped.length);
     const honored = !!stripped || hiraHonorific.test(rest);
@@ -138,7 +148,7 @@ function people(text: string, hits: Hit[]): void {
     const given = core.slice(sur.length);
     if (!given) {
       const spaced = stripped ? null : rest.match(new RegExp(`^[ 　]([${HAN}]{1,5})`,'u'));
-      const second = spaced?.[1].replace(suffix,'') ?? '';
+      const second = spaced ? stripSuffix(spaced[1]) : '';
       if (spaced && second.length >= 1 && second.length <= 3 && !notGiven.test(second) && !GENERIC.has(second))
         push(hits,text,s,s+run.length+1+second.length,'PERSON',second.length < spaced[1].length || honored ? 3 : 2);
       else if (honored) push(hits,text,s,s+sur.length,'PERSON',3);
@@ -199,15 +209,16 @@ function labelled(text: string, hits: Hit[]): void {
     for (const m of text.matchAll(re(`(?<![${HAN}${KATA}A-Za-z])(?:${labels})(?![A-Za-z_])${separator}${values[value]}`,'gudm'))) {
       let [s,e] = group(m,'value')!;
       let v = text.slice(s,e);
-      // Drop honorifics and trailing notes such as "様" or "（社員番号…".
-      const cut = v.search(new RegExp(`${HONORIFIC}|御中|[（(<＜]`,'u'));
+      // Drop honorifics and notes from names and addresses; a credential keeps every character.
+      const cut = value === 'name' || value === 'line' ? v.search(new RegExp(`${HONORIFIC}|御中|[（(<＜]`,'u')) : -1;
       if (cut > 0) { e = s + cut; v = v.slice(0,cut); }
       if ((value === 'token' || value === 'strict') && !/[0-9A-Za-z]/.test(v)) continue;
       // "トークンはGitに入れない" is prose; "パスワードはabc123" has a digit.
       if (m.groups?.topic && !/[0-9]/.test(v)) continue;
       if (value === 'name' && (NOT_NAME.has(v) || new RegExp(`^${PARTICLE}`,'u').test(v))) continue;
-      // A person's name is either all hiragana or has none ("パッケージを作る" is a sentence).
-      if (category === 'PERSON' && /[ぁ-ん]/u.test(v) && !/^[ぁ-ん 　]+$/u.test(v)) continue;
+      // Hiragana in a name is the whole name or the given name (田中みなみ, 山田 さくら);
+      // anything else is a sentence ("パッケージを作る").
+      if (category === 'PERSON' && /[ぁ-ん]/u.test(v) && !/^(?:[\p{sc=Han}々]+[ 　]?)?[ぁ-ん]+$/u.test(v)) continue;
       if (category === 'ORG' || category === 'PERSON') [s,e] = trimName(text,s,e);
       push(hits,text,s,e,category,4);
     }
