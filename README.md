@@ -103,7 +103,7 @@ AIを使う場合は、別配布のモデル一式を公開フォルダの `mode
 
 ## 構成とライセンス
 
-`src/detection/regex`（ルール）、`validators`（番号検証）、`ner`（NER結果の位置と分類）、`manual`（手動追加）、`src/anonymize`（重なりと置換）、`src/model`（モデルとWeb Worker）、`src/security`（入力上限）、`src/ui`（画面）、`tests`（単体テスト）。独自の社員番号・管理番号のルールは `src/detection/regex/index.ts` の `extraRules` 引数から追加できます。機密情報を含む値をルールに直接書き込むと、配布するソースから読み取られるため注意してください。
+`src/detection/regex`（ルール）、`context`（敬称・法人格・「氏名：」などのラベル・施設名の接辞・認証情報の形から、AIなしで氏名・組織名・施設名・パスワード等を探すルール。評価用例文は `tests/fixtures/rule-eval-corpus.ts`）、`validators`（番号検証）、`ner`（NER結果の位置と分類）、`manual`（手動追加）、`src/anonymize`（重なりと置換）、`src/model`（モデルとWeb Worker）、`src/security`（入力上限）、`src/ui`（画面）、`tests`（単体テスト）。独自の社員番号・管理番号のルールは `src/detection/regex/index.ts` の `extraRules` 引数から追加できます。機密情報を含む値をルールに直接書き込むと、配布するソースから読み取られるため注意してください。
 
 | npmパッケージ | 用途 | ライセンス |
 | --- | --- | --- |

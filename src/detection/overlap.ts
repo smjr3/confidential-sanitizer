@@ -1,8 +1,8 @@
 import type { Candidate } from './types';
 
 /** Accept candidates in priority order. Compressed intervals avoid pairwise scans. */
-export function selectNonOverlapping(sorted: Candidate[]): Candidate[] {
-  const accepted: Candidate[]=[];
+export function selectNonOverlapping<T extends Pick<Candidate,'start'|'end'>>(sorted: T[]): T[] {
+  const accepted: T[]=[];
   if (sorted.length < 64) {
     for (const item of sorted) if (!accepted.some(c=>c.start<item.end && item.start<c.end)) accepted.push(item);
     return accepted;
