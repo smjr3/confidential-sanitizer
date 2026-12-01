@@ -328,3 +328,35 @@ it('accepts text up to 300,000 characters and shows the limit with separators',(
   expect(el('source').getAttribute('maxlength')).toBe('300000');
   expect(el('length').textContent).toContain('300,000');
 });
+const painted=async()=>{await new Promise(r=>window.requestAnimationFrame(()=>r(undefined)));await tick();await tick();};
+it('shows a working state before checking a long text, then the results',async()=>{
+  input('連絡先は a@example.com です。\n'.repeat(1200));
+  click('check');
+  expect(el('check-status').textContent).toBe(t('check.searching'));
+  expect(el('check').textContent).toBe(t('button.searching'));
+  expect(el('check').disabled).toBe(true);
+  expect(window.document.body.classList.contains('is-working')).toBe(true);
+  expect(el('output').value).toBe('');
+  await painted();
+  expect(el('output').value.startsWith('連絡先は <EMAIL_01> です。')).toBe(true);
+  expect(window.document.body.classList.contains('is-working')).toBe(false);
+  expect(el('check').textContent).toBe(t('button.check'));
+  expect(el('check-status').textContent).toBe(t('check.rulesDone'));
+});
+it('drops a long check when the text changes while the working state is shown',async()=>{
+  input('連絡先は a@example.com です。\n'.repeat(1200));
+  click('check');input('短い文章');await painted();
+  expect(el('output').value).toBe('');expect(window.document.body.classList.contains('is-working')).toBe(false);
+  expect(el('check').disabled).toBe(false);
+});
+it('shows that a candidate change is being applied on a long text',async()=>{
+  input('連絡先は a@example.com です。\n'.repeat(1200));
+  click('check');await painted();
+  const box=el('candidates').querySelector('input[type=checkbox]');box.click();
+  expect(el('check-status').textContent).toBe(t('check.applying'));
+  expect(window.document.body.classList.contains('is-working')).toBe(true);
+  await painted();
+  expect(el('output').value.startsWith('連絡先は a@example.com です。')).toBe(true);
+  expect(el('check-status').textContent).toBe(t('check.rulesDone'));
+  expect(window.document.body.classList.contains('is-working')).toBe(false);
+});
