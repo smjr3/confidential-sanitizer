@@ -6,7 +6,8 @@ export function withCategories(candidates: Candidate[], selected: ReadonlySet<Ca
   return candidates.map(item => selected.has(item.category) ? item : {...item,enabled:false});
 }
 
-const priority = { import: 4, manual: 3, rule: 2, ner: 1 };
+// User-registered rules outrank built-in rules but not explicit manual or imported choices.
+const priority = { import: 4, manual: 3, custom: 2.5, rule: 2, ner: 1 };
 export function resolved(candidates: Candidate[]): Candidate[] {
   const sorted = candidates.filter(c => c.enabled).sort((a,b) => priority[b.method]-priority[a.method] || (b.end-b.start)-(a.end-a.start) || a.start-b.start);
   return selectNonOverlapping(sorted).sort((a,b)=>a.start-b.start);
@@ -18,7 +19,8 @@ export function assignments(candidates: Candidate[], reservedValues: Iterable<st
   const counts = new Map<string,number>();
   const reserved = new Set([...reservedValues,...spans.map(item=>item.replacement?.trim()).filter((value):value is string=>!!value)]);
   return spans.map(item => {
-    const key = `${item.category}\u0000${item.text}`;
+    // Width/case variants of a registered term share one placeholder.
+    const key = `${item.category}\u0000${item.canonical ?? item.text}`;
     if (!values.has(key)) {
       let count = (counts.get(item.category) ?? 0) + 1;
       let replacement = item.replacement?.trim();
