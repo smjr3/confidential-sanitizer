@@ -2,9 +2,10 @@ import { t } from '../../content/text';
 import { MAX_LENGTH } from '../../security/policy';
 import { MAX_CSV_BYTES, validateRows, type RestoreRow } from '../../restore';
 import { CATEGORIES, candidate, type Candidate, type Category } from '../types';
+import { foldForMatch } from './fold';
 
 export interface ImportedRow extends RestoreRow { category: Category }
-interface Trie { next: Map<string,Trie>; row?: ImportedRow }
+interface Trie { next: Map<string,Trie>; rows?: ImportedRow[] }
 
 /** Compile once per CSV; scan only on checks/import, never on each keystroke. */
 export class ImportedDictionary {
@@ -25,36 +26,47 @@ export class ImportedDictionary {
     }
     this.rows=[...unique.values()];
     this.reserved=new Set(this.rows.map(row=>row.replacement));
+    // Rows whose spellings differ only in width or case share a node; an exact spelling wins at match time.
     for(const row of this.rows) {
+      const key=foldForMatch(row.original).folded;
       let node=this.root;
-      for(let i=0;i<row.original.length;i++) {
-        const char=row.original[i];
+      for(let i=0;i<key.length;i++) {
+        const char=key[i];
         if(!node.next.has(char))node.next.set(char,{next:new Map()});
         node=node.next.get(char)!;
       }
-      node.row=row;
+      (node.rows??=[]).push(row);
     }
   }
   find(text:string):Candidate[] {
     if(text.length>MAX_LENGTH)throw new Error(t('import.textLarge',{max:MAX_LENGTH}));
     const found:Candidate[]=[];
+    const {folded,starts}=foldForMatch(text);
     let work=0,size=text.length;
-    // Leftmost, longest literal match. Do not interpret regex or rescan replacements.
-    for(let start=0;start<text.length;) {
-      let node=this.root,match:ImportedRow|undefined,end=start;
-      for(let i=start;i<text.length;i++) {
+    // Leftmost, longest literal match on the folded view. Do not interpret regex or rescan replacements.
+    for(let at=0;at<folded.length;) {
+      let node=this.root,rows:ImportedRow[]|undefined,stop=at;
+      for(let i=at;i<folded.length;i++) {
         if(++work>5_000_000)throw new Error(t('import.tooComplex'));
-        const next=node.next.get(text[i]);if(!next)break;node=next;
-        if(node.row){match=node.row;end=i+1;}
+        const next=node.next.get(folded[i]);if(!next)break;node=next;
+        if(node.rows){rows=node.rows;stop=i+1;}
       }
-      if(match) {
+      if(rows) {
+        const start=starts[at],end=starts[stop],surface=text.slice(start,end);
+        const match=rows.find(row=>row.original===surface) ?? rows[0];
         size+=Math.max(0,match.replacement.length-(end-start));
         if(size>MAX_CSV_BYTES)throw new Error(t('import.outputLarge'));
-        found.push({...candidate(text,start,end,match.category,'import'),replacement:match.replacement});
-        start=end;
-      } else start++;
+        found.push(this.toCandidate(text,start,end,match));
+        at=stop;
+      } else at++;
     }
     return found;
+  }
+  /** A variant spelling shares the row's symbol; restore mappings record the list's spelling so one symbol keeps one original. */
+  private toCandidate(text:string,start:number,end:number,row:ImportedRow):Candidate {
+    const item:Candidate={...candidate(text,start,end,row.category,'import'),replacement:row.replacement};
+    if(item.text!==row.original)item.canonical=row.original;
+    return item;
   }
 }
 

@@ -10,10 +10,11 @@ export function mappingRows(candidates: Candidate[]): MappingRow[] {
 export function mappingFromAssignments(spans: Assignment[]): MappingRow[] {
   const rows = new Map<string, MappingRow>();
   for (const {candidate, replacement} of spans) {
-    const key = `${candidate.category}\u0000${candidate.text}\u0000${replacement}`;
+    const original = candidate.canonical ?? candidate.text;
+    const key = `${candidate.category}\u0000${original}\u0000${replacement}`;
     const existing = rows.get(key);
     if (existing) existing.count++;
-    else rows.set(key, {original:candidate.text, replacement, category:candidate.category, count:1});
+    else rows.set(key, {original, replacement, category:candidate.category, count:1});
   }
   return [...rows.values()];
 }
