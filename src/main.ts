@@ -28,6 +28,30 @@ const source = $<HTMLTextAreaElement>('source');
 const output = $<HTMLTextAreaElement>('output');
 const status = $<HTMLParagraphElement>('status');
 const checkStatus=$<HTMLParagraphElement>('check-status');
+/** Above this length a check or redraw can take long enough to need a visible "working" state. */
+const SLOW_TEXT_LENGTH=20_000;
+const isSlowText=():boolean => source.value.length>SLOW_TEXT_LENGTH;
+/** Resolve after the browser has painted, so a busy message is on screen before blocking work starts. */
+const afterPaint=():Promise<void> => new Promise(resolve=>window.requestAnimationFrame(()=>window.setTimeout(resolve,0)));
+function setWorking(working:boolean):void {
+  document.body.classList.toggle('is-working',working);
+  $('mask-workbar').setAttribute('aria-busy',String(working));
+}
+let redrawPending=false;
+/** Redraw now for short texts; for long ones show that the change is being applied first. */
+function scheduleRefresh():void {
+  if(!isSlowText()){refresh();return;}
+  if(redrawPending)return;
+  redrawPending=true;
+  const previous=checkStatus.textContent;
+  checkStatus.textContent=t('check.applying');setWorking(true);
+  void afterPaint().then(()=>{
+    redrawPending=false;
+    refresh();
+    if(checkStatus.textContent===t('check.applying'))checkStatus.textContent=previous;
+    if(!busy)setWorking(false);
+  });
+}
 const filter=$<HTMLDetailsElement>('category-filter');
 const help=$<HTMLDialogElement>('help-dialog');
 function closeFilter(restoreFocus=false):void {
@@ -67,6 +91,7 @@ for(const [id,review] of [['tab-edit',false],['tab-review',true]] as const){
 let candidates: Candidate[] = [];
 let revision = 0;
 let busy = false;
+let checkingRules = false;
 let checked = false;
 let selected: {start:number;end:number} | null = null;
 const loader = new ModelLoader();
@@ -76,10 +101,10 @@ let report:MappingRow[]=[];
 let dictionary:ImportedDictionary|null=null;
 let customRules=new CustomRuleSet();
 const restore=setupRestore(()=>({rows:report,busy}),saveText);
-const table=new CandidateTable($('candidates'),()=>candidates,refresh,message=>{status.textContent=message;});
+const table=new CandidateTable($('candidates'),()=>candidates,scheduleRefresh,message=>{status.textContent=message;});
 function updateCheckButtons():void {
   for(const id of ['check','check-ai'])$<HTMLButtonElement>(id).disabled=busy || !source.value.trim();
-  $('check').textContent=t('button.check');
+  $('check').textContent=t(busy&&checkingRules?'button.searching':'button.check');
   $('check-ai').textContent=t(busy?'button.checking':'button.checkAi');
 }
 function cancelNer():void {
@@ -96,7 +121,7 @@ for (const name of CATEGORIES) {
   const box = document.createElement('input'); box.type='checkbox'; box.checked=true; box.value=name;
   box.addEventListener('change', () => {
     if (box.checked) selectedCategories.add(name); else selectedCategories.delete(name);
-    refresh();
+    scheduleRefresh();
   });
   categoryBoxes.set(name,box);
   label.append(box,document.createTextNode(CATEGORY_LABELS[name]));
@@ -238,11 +263,19 @@ async function runCheck(withAi:boolean):Promise<void> {
   const input = source.value;
   let rulesComplete=false;
   try {
+    if(isSlowText()) {
+      // Long texts block the page for a moment: paint the busy state first so the screen does not look frozen.
+      checkingRules=true;updateCheckButtons();setWorking(true);
+      checkStatus.textContent=t('check.searching');
+      await afterPaint();
+      if(run!==nerRun || current!==revision)return;
+    }
     const imported=dictionary?.find(input) ?? [];
     checked=true;
     setInputView(true);
     merge([...detectRules(input),...customRules.find(input),...imported],['rule','custom','import']);
     rulesComplete=true;
+    if(checkingRules){checkingRules=false;setWorking(false);updateCheckButtons();}
     clearSelection();
     if(!withAi){checkStatus.textContent=t(showLocalAi()?'check.rulesDone':'check.rulesDone.rulesOnly');return;}
     checkStatus.textContent=t('check.preparing');
@@ -257,7 +290,7 @@ async function runCheck(withAi:boolean):Promise<void> {
     merge([...detectRules(input),...entities.flatMap(item => mapNerEntities(input,[item],item.offset))],['rule','ner']);
     checkStatus.textContent=t('check.done');
   } catch(e) { if(run===nerRun && current===revision)checkStatus.textContent=t(rulesComplete?'check.partialError':'check.failed',{reason:e instanceof Error ? e.message : t('ai.failed')}); }
-  finally { if(run===nerRun){busy=false;updateCheckButtons();restore.updateAvailability();} }
+  finally { if(checkingRules){checkingRules=false;setWorking(false);} if(run===nerRun){busy=false;updateCheckButtons();restore.updateAvailability();} }
 }
 $('check').addEventListener('click',()=>{void runCheck(false);});
 $('check-ai').addEventListener('click',()=>{void runCheck(true);});
