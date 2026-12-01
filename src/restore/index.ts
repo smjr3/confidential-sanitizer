@@ -1,20 +1,22 @@
 import { t } from '../content/text';
-import { MAX_LENGTH } from '../security/policy';
+import { MAX_CSV_BYTES, MAX_CSV_MB, MAX_CSV_ROWS, MAX_LENGTH, MAX_PATTERN_CHARS, MAX_SCAN_STEPS, formatLimit } from '../security/policy';
 
 export interface RestoreRow { original: string; replacement: string; category?: string }
-export const MAX_CSV_BYTES = 2 * 1024 * 1024;
-const MAX_ROWS = 5000;
+export { MAX_CSV_BYTES };
+const MAX_ROWS = MAX_CSV_ROWS;
+/** The CSV size error with the current limits filled in. */
+export const csvLargeMessage = (): string => t('restore.csvLarge',{mb:MAX_CSV_MB,rows:formatLimit(MAX_CSV_ROWS)});
 export const CSV_FORMAT = 'literal-v1';
 export const CSV_FORMAT_HEADING = '復元形式';
 
 /** Strict RFC-style CSV parsing. Never evaluate cells or guess delimiters. */
 export function parseMappingCsv(text: string, removeLegacyProtection = false): { rows: RestoreRow[]; legacyProtected: boolean } {
-  if (text.length > MAX_CSV_BYTES) throw new Error(t('restore.csvLarge'));
+  if (text.length > MAX_CSV_BYTES) throw new Error(csvLargeMessage());
   text = text.replace(/^\uFEFF/, '');
   const records: string[][] = [];
   let row: string[] = [], cell = '', quoted = false, closed = false;
   const field = () => { row.push(cell); cell = ''; closed = false; if(row.length > 20) throw new Error(t('restore.csvInvalid')); };
-  const record = () => { field(); records.push(row); row = []; if(records.length > MAX_ROWS + 1) throw new Error(t('restore.csvLarge')); };
+  const record = () => { field(); records.push(row); row = []; if(records.length > MAX_ROWS + 1) throw new Error(csvLargeMessage()); };
   for (let i=0; i<text.length; i++) {
     const c = text[i];
     if (quoted) {
@@ -52,8 +54,8 @@ export function parseMappingCsv(text: string, removeLegacyProtection = false): {
 
 export function validateRows(rows: readonly RestoreRow[]): void {
   if(!rows.length) throw new Error(t('restore.noMapping'));
-  if(rows.length>MAX_ROWS || rows.reduce((size,row)=>size+row.original.length+row.replacement.length,0)>MAX_CSV_BYTES) throw new Error(t('restore.csvLarge'));
-  if(rows.reduce((size,row)=>size+row.replacement.length,0)>200_000) throw new Error(t('restore.tooComplex'));
+  if(rows.length>MAX_ROWS || rows.reduce((size,row)=>size+row.original.length+row.replacement.length,0)>MAX_CSV_BYTES) throw new Error(csvLargeMessage());
+  if(rows.reduce((size,row)=>size+row.replacement.length,0)>MAX_PATTERN_CHARS) throw new Error(t('restore.tooComplex'));
   const seen = new Map<string,string>();
   for(const row of rows) {
     if(!row.original || !row.replacement.trim() || row.original.length>MAX_LENGTH || row.replacement.length>MAX_LENGTH) throw new Error(t('restore.csvInvalid'));
@@ -64,7 +66,7 @@ export function validateRows(rows: readonly RestoreRow[]): void {
 
 interface Trie { next: Map<string,Trie>; row?: RestoreRow }
 export function restoreText(input:string, rows:readonly RestoreRow[]): {text:string; count:number; unresolved:string[]; counts:Map<string,number>} {
-  if(input.length>MAX_LENGTH) throw new Error(t('restore.textLarge',{max:MAX_LENGTH}));
+  if(input.length>MAX_LENGTH) throw new Error(t('restore.textLarge',{max:formatLimit(MAX_LENGTH)}));
   validateRows(rows);
   const root:Trie={next:new Map()};
   for(const row of rows) {
@@ -81,7 +83,7 @@ export function restoreText(input:string, rows:readonly RestoreRow[]): {text:str
   for(let i=0;i<input.length;) {
     let node=root,match:RestoreRow|undefined,end=i;
     for(let j=i;j<input.length;j++) {
-      if(++work>5_000_000) throw new Error(t('restore.tooComplex'));
+      if(++work>MAX_SCAN_STEPS) throw new Error(t('restore.tooComplex'));
       const next=node.next.get(input[j]);if(!next)break;node=next;
       if(node.row){match=node.row;end=j+1;}
     }

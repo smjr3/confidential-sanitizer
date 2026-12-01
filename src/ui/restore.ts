@@ -1,6 +1,6 @@
 import { t } from '../content/text';
-import { MAX_LENGTH } from '../security/policy';
-import { MAX_CSV_BYTES, parseMappingCsv, restoreText, validateRows, type RestoreRow } from '../restore';
+import { MAX_LENGTH, formatLimit } from '../security/policy';
+import { MAX_CSV_BYTES, csvLargeMessage, parseMappingCsv, restoreText, validateRows, type RestoreRow } from '../restore';
 
 /** Independent in-memory workspace. The masking report is copied only on explicit handoff. */
 export function setupRestore(getCurrent:()=>{rows:RestoreRow[];busy:boolean},saveText:(name:string,content:string,mime:string)=>void) {
@@ -19,7 +19,7 @@ export function setupRestore(getCurrent:()=>{rows:RestoreRow[];busy:boolean},sav
     const current=getCurrent();
     $<HTMLButtonElement>('restore-use-current').disabled=!current.rows.length || current.busy;
     $<HTMLButtonElement>('open-restore-current').disabled=!current.rows.length || current.busy;
-    $('restore-length').textContent=t('input.length',{count:input.value.length,max:MAX_LENGTH});
+    $('restore-length').textContent=t('input.length',{count:input.value.length,max:formatLimit(MAX_LENGTH)});
   }
   function renderMappings(counts=new Map<string,number>()):void {
     displayedCounts=counts.size>0;
@@ -71,7 +71,7 @@ export function setupRestore(getCurrent:()=>{rows:RestoreRow[];busy:boolean},sav
     const file=$<HTMLInputElement>('restore-file').files?.[0];if(!file)return;
     const run=++epoch;invalidate();if(displayedCounts)renderMappings();
     try {
-      if(file.size>MAX_CSV_BYTES)throw new Error(t('restore.csvLarge'));
+      if(file.size>MAX_CSV_BYTES)throw new Error(csvLargeMessage());
       const text=await file.text();if(run!==epoch)return;
       const parsed=parseMappingCsv(text);
       accept(parsed.rows,t('restore.fromCsv',{name:file.name,count:parsed.rows.length}));

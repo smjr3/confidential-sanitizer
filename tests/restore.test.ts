@@ -1,3 +1,4 @@
+import { MAX_CSV_ROWS, MAX_LENGTH } from '../src/security/policy';
 import { describe,it,expect } from 'vitest';
 import { parseMappingCsv,restoreText,validateRows } from '../src/restore';
 import { mappingCsv,type MappingRow } from '../src/anonymize/report';
@@ -23,8 +24,8 @@ describe('reverse masking',()=>{
     expect(restoreText('<PERSON_01>',[rows[0],rows[0]]).text).toBe('山田太郎');
   });
   it('limits input, mapping and expanded output sizes',()=>{
-    expect(()=>restoreText('x'.repeat(20001),rows)).toThrow();
-    expect(()=>validateRows(Array(5001).fill(rows[0]))).toThrow();
+    expect(()=>restoreText('x'.repeat(MAX_LENGTH+1),rows)).toThrow();
+    expect(()=>validateRows(Array(MAX_CSV_ROWS+1).fill(rows[0]))).toThrow();
     expect(()=>restoreText('x'.repeat(20000),[{original:'大'.repeat(20000),replacement:'x'}])).toThrow('大きすぎ');
   });
 });
@@ -45,5 +46,12 @@ describe('mapping CSV import',()=>{
   });
   it.each(['foo,bar\na,b','元の文字列,置換先\n"unfinished,x','元の文字列,置換先\n"a"junk,b','元の文字列,置換先\na,b,c','元の文字列,置換先\n,token','元の文字列,置換先\na,','元の文字列,置換先,復元形式\na,b,unknown'])('rejects malformed or unsupported CSV atomically: %s',csv=>{
     expect(()=>parseMappingCsv(csv)).toThrow();
+  });
+});
+describe('raised limits',()=>{
+  it('accepts a 300,000-character answer and reports limits with separators',()=>{
+    expect(MAX_LENGTH).toBe(300_000);
+    expect(restoreText('<PERSON_01>'+'x'.repeat(MAX_LENGTH-11),[{original:'山田',replacement:'<PERSON_01>'}]).count).toBe(1);
+    expect(()=>restoreText('x'.repeat(MAX_LENGTH+1),[{original:'山田',replacement:'<PERSON_01>'}])).toThrow('300,000');
   });
 });

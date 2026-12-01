@@ -1,7 +1,7 @@
 import { t } from '../content/text';
 import { CATEGORY_LABELS } from '../detection/types';
 import { ImportedDictionary } from '../detection/imported';
-import { MAX_CSV_BYTES, parseMappingCsv } from '../restore';
+import { MAX_CSV_BYTES, csvLargeMessage, parseMappingCsv } from '../restore';
 
 /** Local file reads only. Commit a replacement list only after parsing and application succeed. */
 export function setupMappingImport(apply:(dictionary:ImportedDictionary|null)=>boolean) {
@@ -39,7 +39,7 @@ export function setupMappingImport(apply:(dictionary:ImportedDictionary|null)=>b
     const file=fileInput.files?.[0];if(!file)return;
     const run=++epoch;
     try {
-      if(file.size>MAX_CSV_BYTES)throw new Error(t('restore.csvLarge'));
+      if(file.size>MAX_CSV_BYTES)throw new Error(csvLargeMessage());
       const text=await file.text();if(run!==epoch)return;
       accept(text,file.name);
     }catch(error){if(run===epoch)$('import-status').textContent=t('restore.importFailed',{reason:(error as Error).message});}

@@ -46,7 +46,7 @@ it('preserves Japanese category filtering, combined counts and same-value placeh
 });
 it('manually adds all selected occurrences and treats pasted markup as text',()=>{
   input('秘密サービス 秘密サービス <img src=x onerror=alert(1)>');click('check');
-  const text=el('highlight').firstChild;const range=window.document.createRange();range.setStart(text,0);range.setEnd(text,6);
+  const text=el('highlight').querySelector('.preview-block')!.firstChild!;const range=window.document.createRange();range.setStart(text,0);range.setEnd(text,6);
   window.getSelection()!.addRange(range);el('highlight').dispatchEvent(new window.MouseEvent('mouseup'));
   click('manual');expect(el('output').value).toBe('<OTHER_01> <OTHER_01> <img src=x onerror=alert(1)>');
   expect(el('highlight').querySelector('img')).toBe(null);expect(el('replacement-total').textContent).toBe(t('candidates.count',{count:2}));
@@ -296,4 +296,35 @@ it('keeps legacy settings unchanged when reapplication is cancelled',async()=>{
   input('=secret');await importCsv('元の文字列,置換先\n\'=secret,<OTHER_01>');
   mocked.confirm.mockReturnValue(false);el('import-legacy-check').click();
   expect(el('import-legacy-check').checked).toBe(false);expect(el('output').value).toBe('=secret');
+});
+it('splits a long preview into line-aligned blocks without changing its text or selection offsets',()=>{
+  const line='連絡先は a@example.com です。会議の資料を確認してください。\n';
+  const text=line.repeat(400);
+  input(text);click('check');
+  const blocks=el('highlight').querySelectorAll('.preview-block');
+  expect(blocks.length).toBeGreaterThan(1);
+  expect(el('highlight').textContent).toBe(text);
+  for(const block of Array.from(blocks).slice(0,-1) as any[])expect(block.textContent.endsWith('\n')).toBe(true);
+  expect(el('highlight').querySelectorAll('mark').length).toBe(400);
+  // Select '会議' inside the last block and add it manually.
+  const last=blocks[blocks.length-1];const node=Array.from(last.childNodes as any[]).filter(n=>n.nodeType===3).at(-1);
+  const at=node.textContent.lastIndexOf('会議');
+  const range=window.document.createRange();range.setStart(node,at);range.setEnd(node,at+2);
+  window.getSelection()!.addRange(range);el('highlight').dispatchEvent(new window.MouseEvent('mouseup'));
+  click('manual');
+  expect(el('output').value.split('\n')[0]).toBe('連絡先は <EMAIL_01> です。<OTHER_01>の資料を確認してください。');
+});
+it('defers the highlighted preview while the edit view is shown',()=>{
+  input('a@example.com');click('check');
+  expect(el('highlight').querySelectorAll('mark').length).toBe(1);
+  click('tab-edit');
+  input('a@example.com b@example.com');
+  expect(el('highlight').textContent).toBe('a@example.com');
+  click('tab-review');
+  expect(el('highlight').textContent).toBe('a@example.com b@example.com');
+  expect(el('highlight').querySelectorAll('mark').length).toBe(0);
+});
+it('accepts text up to 300,000 characters and shows the limit with separators',()=>{
+  expect(el('source').getAttribute('maxlength')).toBe('300000');
+  expect(el('length').textContent).toContain('300,000');
 });
