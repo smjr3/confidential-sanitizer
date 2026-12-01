@@ -16,9 +16,10 @@ beforeEach(async()=>{
   vi.stubGlobal('window',window);
   window.document.body.innerHTML='<div id="app"></div>';
   mocked.available.mockResolvedValue(false);mocked.analyze.mockResolvedValue([]);
+  vi.stubEnv('VITE_SHOW_LOCAL_AI','true');
   await import('../src/main');
 });
-afterEach(async()=>{await window.happyDOM.abort();vi.restoreAllMocks();vi.useRealTimers();vi.unstubAllGlobals();});
+afterEach(async()=>{await window.happyDOM.abort();vi.restoreAllMocks();vi.useRealTimers();vi.unstubAllGlobals();vi.unstubAllEnvs();});
 const el=(id:string)=>window.document.getElementById(id) as any;
 function input(text:string){el('source').value=text;el('source').dispatchEvent(new window.Event('input'));}
 function click(id:string){el(id).click();}
@@ -133,8 +134,8 @@ it('opens the help as a dialog and closes with its button, Escape and backdrop',
 });
 it('keeps detection method and confidence visible in the compact table',async()=>{
   mocked.available.mockResolvedValue(true);
-  mocked.analyze.mockResolvedValue([{entity_group:'PER',start:0,end:4,offset:0,score:.9}]);
-  input('山田太郎');click('check-ai');await tick();
+  mocked.analyze.mockResolvedValue([{entity_group:'PER',start:0,end:3,offset:0,score:.9}]);
+  input('タロウ');click('check-ai');await tick();
   const row=el('candidates').children[0];
   expect(row.children.length).toBe(5);expect(row.querySelector('.detection-method').textContent).toContain('90%');
   expect(row.querySelector('select').title).toBe(CATEGORY_LABELS.PERSON);
@@ -189,63 +190,64 @@ async function importCsv(csv:string) {
   Object.defineProperty(el('import-file'),'files',{configurable:true,value:[{name:'顧客リスト.csv',size:new TextEncoder().encode(csv).length,text:async()=>csv}]});
   change(el('import-file'));await tick();
 }
-const customerCsv='元の文字列,置換先,種別\n株式会社サンプル,<ORG_07>,ORG\n';
+// A name the rules cannot find, so only the imported list masks it.
+const customerCsv='元の文字列,置換先,種別\nサンプル社,<ORG_07>,ORG\n';
 it('imports before text, keeps mappings across documents and clear, and restores the output',async()=>{
   await importCsv(customerCsv);expect(el('import-open').textContent).toContain('1件');
-  input('株式会社サンプルへ連絡。株式会社サンプル');click('check');
+  input('サンプル社へ連絡。サンプル社');click('check');
   expect(el('output').value).toBe('<ORG_07>へ連絡。<ORG_07>');
   expect(el('highlight').querySelectorAll('mark')).toHaveLength(2);
   expect(el('candidates').querySelector('.detection-method').textContent).toBe(t('method.import'));
   click('open-restore-current');el('restore-input').value='<ORG_07>へ回答';el('restore-input').dispatchEvent(new window.Event('input'));click('restore-run');
-  expect(el('restore-output').value).toBe('株式会社サンプルへ回答');click('mode-mask');
-  click('clear');input('次の文章：株式会社サンプル');click('check');
+  expect(el('restore-output').value).toBe('サンプル社へ回答');click('mode-mask');
+  click('clear');input('次の文章：サンプル社');click('check');
   expect(el('output').value).toBe('次の文章：<ORG_07>');
   expect(mocked.available).not.toHaveBeenCalled();expect(mocked.analyze).not.toHaveBeenCalled();
-  click('import-clear');expect(el('output').value).toBe('次の文章：株式会社サンプル');
+  click('import-clear');expect(el('output').value).toBe('次の文章：サンプル社');
   expect(el('import-open').textContent).toBe(t('import.button'));
 });
 it('applies imports to current text and preserves exclusion, edits and category filters on recheck',async()=>{
-  input('a@example.com 株式会社サンプル');click('check');
+  input('a@example.com サンプル社');click('check');
   await importCsv('元の文字列,置換先,種別\na@example.com,<EMAIL_08>,EMAIL');
-  expect(el('output').value).toBe('<EMAIL_08> 株式会社サンプル');
+  expect(el('output').value).toBe('<EMAIL_08> サンプル社');
   expect(el('candidates').children.length).toBe(1);
   const row=el('candidates').children[0];row.querySelector('input[type=checkbox]').click();
-  click('check');expect(el('output').value).toBe('a@example.com 株式会社サンプル');
+  click('check');expect(el('output').value).toBe('a@example.com サンプル社');
   row.querySelector('input[type=checkbox]').click();
   const replacement=row.querySelector('input[type=text]');replacement.value='<CONTACT>';change(replacement);
-  click('check');expect(el('output').value).toBe('<CONTACT> 株式会社サンプル');
-  (window.document.querySelector('input[value=EMAIL]') as any).click();expect(el('output').value).toBe('a@example.com 株式会社サンプル');
+  click('check');expect(el('output').value).toBe('<CONTACT> サンプル社');
+  (window.document.querySelector('input[value=EMAIL]') as any).click();expect(el('output').value).toBe('a@example.com サンプル社');
 });
 it('retains imported results on missing or failed AI and reserves unused imported tokens',async()=>{
   await importCsv(customerCsv+'別会社,<ORG_01>,ORG\n');
-  input('株式会社サンプル 新会社');click('check-ai');await tick();
+  input('サンプル社 新会社');click('check-ai');await tick();
   expect(el('output').value).toBe('<ORG_07> 新会社');
-  mocked.available.mockResolvedValue(true);mocked.analyze.mockResolvedValue([{entity_group:'ORG',start:9,end:12,offset:0,score:.9}]);
+  mocked.available.mockResolvedValue(true);mocked.analyze.mockResolvedValue([{entity_group:'ORG',start:6,end:9,offset:0,score:.9}]);
   click('check-ai');await tick();expect(el('output').value).toBe('<ORG_07> <ORG_02>');
   mocked.analyze.mockRejectedValue(new Error('解析エラー'));click('check-ai');await tick();
   expect(el('output').value).toBe('<ORG_07> <ORG_02>');
 });
 it('atomically replaces lists and leaves existing mappings untouched after invalid imports',async()=>{
-  input('株式会社サンプル 顧客B');await importCsv(customerCsv);
+  input('サンプル社 顧客B');await importCsv(customerCsv);
   const before=el('output').value;
   await importCsv('original,replacement\n同じ名前,<ORG_01>\n同じ名前,<ORG_02>');
   expect(el('output').value).toBe(before);expect(el('import-status').textContent).toContain('変更していません');
   await importCsv('original,replacement\n顧客B,<ORG_03>');
-  expect(el('output').value).toBe('株式会社サンプル <ORG_03>');
+  expect(el('output').value).toBe('サンプル社 <ORG_03>');
 });
 it('ignores a pending file read after the loaded list is cleared',async()=>{
   await importCsv(customerCsv);
   let finish!:(text:string)=>void;
   Object.defineProperty(el('import-file'),'files',{configurable:true,value:[{name:'pending.csv',size:100,text:()=>new Promise<string>(resolve=>{finish=resolve;})}]});
   change(el('import-file'));click('import-clear');finish(customerCsv);await tick();
-  input('株式会社サンプル');click('check');expect(el('output').value).toBe('株式会社サンプル');
+  input('サンプル社');click('check');expect(el('output').value).toBe('サンプル社');
   expect(el('import-open').textContent).toBe(t('import.button'));
 });
 it('cancels pending AI on successful import and ignores stale inference',async()=>{
   mocked.available.mockResolvedValue(true);let finish!:(entities:object[])=>void;
   mocked.analyze.mockReturnValue(new Promise<object[]>(resolve=>{finish=resolve;}));
-  input('株式会社サンプル');click('check-ai');await tick();await importCsv(customerCsv);
-  finish([{entity_group:'ORG',start:0,end:8,offset:0,score:.9}]);await tick();
+  input('サンプル社');click('check-ai');await tick();await importCsv(customerCsv);
+  finish([{entity_group:'ORG',start:0,end:5,offset:0,score:.9}]);await tick();
   expect(el('output').value).toBe('<ORG_07>');expect(el('check').disabled).toBe(false);
   expect(el('candidates').children.length).toBe(1);
 });
@@ -263,13 +265,13 @@ it('opens and closes the import dialog without switching input views',()=>{
   expect(el('edit-pane').hidden).toBe(false);
 });
 it('warns before importing over edited results and cancellation preserves every current decision',async()=>{
-  input('a@example.com 株式会社サンプル');click('check');
+  input('a@example.com サンプル社');click('check');
   const row=el('candidates').children[0],replacement=row.querySelector('input[type=text]');
   replacement.value='<EDITED>';change(replacement);
   mocked.confirm.mockReturnValue(false);
   await importCsv(customerCsv);
   expect(mocked.confirm).toHaveBeenCalledWith(t('import.confirmOverwrite'));
-  expect(el('output').value).toBe('<EDITED> 株式会社サンプル');
+  expect(el('output').value).toBe('<EDITED> サンプル社');
   expect(el('import-open').textContent).toBe(t('import.button'));
   expect(el('import-rows').children.length).toBe(0);
   expect(el('candidates').children[0]).toBe(row);
@@ -279,15 +281,15 @@ it('asks before replacing a loaded list even without text, and keeps it on cance
   mocked.confirm.mockReturnValue(false);
   await importCsv('original,replacement\n顧客B,<ORG_03>');
   expect(mocked.confirm).toHaveBeenCalledTimes(1);
-  input('株式会社サンプル 顧客B');click('check');
+  input('サンプル社 顧客B');click('check');
   expect(el('output').value).toBe('<ORG_07> 顧客B');
-  expect(el('import-rows').textContent).toContain('株式会社サンプル');
+  expect(el('import-rows').textContent).toContain('サンプル社');
   expect(el('import-rows').textContent).not.toContain('顧客B');
 });
 it('validates before warning and applies replacements when overwrite is accepted',async()=>{
-  await importCsv(customerCsv);input('株式会社サンプル');click('check');
+  await importCsv(customerCsv);input('サンプル社');click('check');
   await importCsv('invalid');expect(mocked.confirm).not.toHaveBeenCalled();
-  await importCsv('original,replacement\n株式会社サンプル,<ORG_99>');
+  await importCsv('original,replacement\nサンプル社,<ORG_99>');
   expect(mocked.confirm).toHaveBeenCalledTimes(1);expect(el('output').value).toBe('<ORG_99>');
 });
 it('keeps legacy settings unchanged when reapplication is cancelled',async()=>{

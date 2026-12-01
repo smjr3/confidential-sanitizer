@@ -1,6 +1,7 @@
 import { candidate, type Candidate, type Category } from '../types';
 import { selectNonOverlapping } from '../overlap';
 import { corporateId, ipv4, ipv6, luhn, myNumber } from '../validators';
+import { detectContext } from '../context';
 
 interface Rule { category: Category; pattern: RegExp; valid?: (value: string, context: string) => boolean; }
 const H = '[0-9A-Fa-f]{1,4}';
@@ -51,6 +52,7 @@ export function detectRules(text: string, extraRules: Rule[] = []): Candidate[] 
       found.push(candidate(text, match.index, match.index + value.length, rule.category, 'rule'));
     }
   }
+  found.push(...detectContext(text));
   // A URL or email contains a domain; present only the most specific rule.
   return selectNonOverlapping(found.sort((a,b)=>(b.end-b.start)-(a.end-a.start)))
     .sort((a,b)=>a.start-b.start);
