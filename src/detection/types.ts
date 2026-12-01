@@ -13,6 +13,8 @@ export interface Candidate {
   enabled: boolean;
   confidence?: number;
   replacement?: string;
+  /** Replacement-list spelling when the matched text differs only in width or case; restore maps back to it. */
+  canonical?: string;
 }
 export function candidate(text: string, start: number, end: number, category: Category, method: Method, confidence?: number): Candidate {
   return { id: `${method}:${category}:${start}:${end}:${text.slice(start,end)}`, start, end, text: text.slice(start,end), category, method, enabled: true, confidence };
