@@ -17,6 +17,8 @@ import { appTemplate } from './ui/template';
 import { showLocalAi } from './ui/features';
 import { setupMappingImport } from './ui/import-mapping';
 import { ImportedDictionary, preferImported } from './detection/imported';
+import { CustomRuleSet } from './detection/custom';
+import { setupCustomRules } from './ui/custom-rules';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
 app.innerHTML = appTemplate();
@@ -71,6 +73,7 @@ let nerRun=0;
 let renderVersion=0;
 let report:MappingRow[]=[];
 let dictionary:ImportedDictionary|null=null;
+let customRules=new CustomRuleSet();
 const restore=setupRestore(()=>({rows:report,busy}),saveText);
 const table=new CandidateTable($('candidates'),()=>candidates,refresh,message=>{status.textContent=message;});
 function updateCheckButtons():void {
@@ -161,6 +164,14 @@ setupMappingImport(next=>{
   status.textContent=t(next?'import.loaded':'import.cleared');
   return true;
 });
+setupCustomRules(next=>{
+  customRules=next;
+  if(!checked)return;
+  // Re-run only the custom rules so other detections and the user's edits stay as they are.
+  try{candidates=mergeCandidates(candidates,customRules.find(source.value),['custom']);status.textContent=t('custom.applied');}
+  catch(e){status.textContent=(e as Error).message;}
+  refresh();
+},(name,content,mime)=>saveText(name,content,mime));
 function merge(incoming:Candidate[], methods:Method[]):void {
   candidates=mergeCandidates(candidates,incoming,methods);
   refresh();
@@ -202,7 +213,7 @@ async function runCheck(withAi:boolean):Promise<void> {
     const imported=dictionary?.find(input) ?? [];
     checked=true;
     setInputView(true);
-    merge([...detectRules(input),...imported],['rule','import']);
+    merge([...detectRules(input),...customRules.find(input),...imported],['rule','custom','import']);
     rulesComplete=true;
     clearSelection();
     if(!withAi){checkStatus.textContent=t(showLocalAi()?'check.rulesDone':'check.rulesDone.rulesOnly');return;}

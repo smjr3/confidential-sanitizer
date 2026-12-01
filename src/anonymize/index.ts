@@ -6,7 +6,8 @@ export function withCategories(candidates: Candidate[], selected: ReadonlySet<Ca
   return candidates.map(item => selected.has(item.category) ? item : {...item,enabled:false});
 }
 
-const priority = { import: 4, manual: 3, rule: 2, ner: 1 };
+// User-registered rules outrank built-in rules but not explicit manual or imported choices.
+const priority = { import: 4, manual: 3, custom: 2.5, rule: 2, ner: 1 };
 export function resolved(candidates: Candidate[]): Candidate[] {
   const sorted = candidates.filter(c => c.enabled).sort((a,b) => priority[b.method]-priority[a.method] || (b.end-b.start)-(a.end-a.start) || a.start-b.start);
   return selectNonOverlapping(sorted).sort((a,b)=>a.start-b.start);
