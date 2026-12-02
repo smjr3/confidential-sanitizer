@@ -156,9 +156,9 @@ DBサーバ ⟦HOST:db-prod-02⟧（⟦IP:192.168.40.12⟧）のディスク容�
   },
   {
     kind: '社外メール', title: '英語混じりの海外取引先メール',
-    text: `Dear ⟦PERSON:Mr. Johnson⟧,
+    text: `Dear Mr. ⟦PERSON:Johnson⟧,
 
-Thank you for your email. ⟦PERSON:Ms. Tanaka⟧ from our Tokyo office will join the call.
+Thank you for your email. Ms. ⟦PERSON:Tanaka⟧ from our Tokyo office will join the call.
 Please find the NDA between ⟦ORG:Northwind Traders Inc.⟧ and ⟦ORG:Sample Shoji Co., Ltd.⟧ attached.
 
 Best regards,
@@ -170,7 +170,7 @@ Best regards,
     kind: '署名・名刺', title: '署名のいろいろな書き方',
     text: `--
 ⟦ORG:合同会社ルミナス⟧
-代表社員 ⟦PERSON:久我 正臣⟧（Masaomi Kuga）
+代表社員 ⟦PERSON:久我 正臣⟧（⟦PERSON:Masaomi Kuga⟧）
 TEL ⟦PHONE:03(6789)1234⟧ / FAX ⟦PHONE:03-6789-1235⟧
 ⟦EMAIL:kuga@luminous.example.com⟧
 
