@@ -170,7 +170,7 @@ Best regards,
     kind: '署名・名刺', title: '署名のいろいろな書き方',
     text: `--
 ⟦ORG:合同会社ルミナス⟧
-代表社員 ⟦PERSON:久我 正臣⟧（Masaomi Kuga）
+代表社員 ⟦PERSON:久我 正臣⟧（⟦PERSON:Masaomi Kuga⟧）
 TEL ⟦PHONE:03(6789)1234⟧ / FAX ⟦PHONE:03-6789-1235⟧
 ⟦EMAIL:kuga@luminous.example.com⟧
 

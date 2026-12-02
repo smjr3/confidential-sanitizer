@@ -1,12 +1,15 @@
 import { describe, it, expect } from 'vitest';
 import { realisticCorpus, realisticNegative } from './fixtures/realistic-corpus';
 import { realisticHoldout, realisticHoldoutNegative } from './fixtures/realistic-holdout';
+import { realisticHoldoutB } from './fixtures/realistic-holdout-b';
+import { falsePositiveStress } from './fixtures/realistic-stress';
 import { evaluate, parseMarked, type GoldResult } from './fixtures/realistic-eval';
 
 // Rule-only detection (no AI) measured on fictional documents shaped like real ones.
 // See docs/detection-eval.md. Raise the floors when rules improve.
-// 2026-12-02 before fixes: corpus 60%, holdout 43%.
-const RATE = { corpus: 0.70, holdout: 0.57 };
+// 2026-12-02 before fixes: corpus 60%, holdout 43%. After: corpus 91%, holdout 91%,
+// holdout B (written after the fixes, never tuned on) 77%.
+const RATE = { corpus: 0.90, holdout: 0.88, holdoutB: 0.75 };
 const results = realisticCorpus.map(doc => ({ doc, ...evaluate(doc.text) }));
 const gold: GoldResult[] = results.flatMap(r => r.gold);
 const masked = (g: GoldResult) => g.outcome === 'exact' || g.outcome === 'covered';
@@ -38,6 +41,14 @@ describe('realistic documents (rule-only, no AI)', () => {
     const structured = gold.filter(g => ['EMAIL','PHONE','IP','CREDIT_CARD','MYNUMBER'].includes(g.category));
     expect(rate(structured)).toBeGreaterThanOrEqual(0.94);
     expect(gold.filter(g => g.category === 'EMAIL').every(masked)).toBe(true);
+  });
+  it('generalizes to the second holdout written after the fixes', () => {
+    const holdout = realisticHoldoutB.map(doc => evaluate(doc.text));
+    expect(rate(holdout.flatMap(r => r.gold))).toBeGreaterThanOrEqual(RATE.holdoutB);
+    expect(holdout.flatMap(r => r.falsePositive.map(c => c.text))).toEqual([]);
+  });
+  it('adds nothing to text written to trip the name rules', () => {
+    expect(falsePositiveStress.flatMap(text => evaluate(text).falsePositive.map(c => `${c.category}:${c.text}`))).toEqual([]);
   });
   it('adds nothing to realistic text that names nobody', () => {
     expect(realisticNegative.flatMap(text => evaluate(text).falsePositive.map(c => c.text))).toEqual([]);

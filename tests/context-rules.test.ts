@@ -115,3 +115,47 @@ describe('boundary, notation and credential fixes (2026-12-02)', () => {
     expect(found('db-prod-02 と srv_web01')).toEqual(['HOST:db-prod-02', 'HOST:srv_web01']);
   });
 });
+
+describe('name rules from document structure (2026-12-02)', () => {
+  it('finds speakers at the start of a line', () => {
+    expect(found('鈴木：移行は年明けでよいか。\n【小野寺】帳票は？\n片桐）担当します。\n高橋（PM）：了解です。')).toEqual([
+      'PERSON:鈴木', 'PERSON:小野寺', 'PERSON:片桐', 'PERSON:高橋',
+    ]);
+    expect(found('日時：12月4日\n千葉：3件\n【決定事項】')).toEqual([]);
+  });
+  it('completes lists of names', () => {
+    expect(found('出席：羽田、三浦、国分、滝本（記）')).toEqual(['PERSON:羽田', 'PERSON:三浦', 'PERSON:国分', 'PERSON:滝本']);
+    expect(found('当社 高橋（PM）、中村、東海林')).toEqual(['PERSON:高橋', 'PERSON:中村', 'PERSON:東海林']);
+    expect(found('参加：営業部、開発部、総務部')).toEqual([]);
+    expect(found('昨日、松本さんから連絡がありました。')).toEqual(['PERSON:松本']);
+  });
+  it('reads name, company and address columns of CSV and TSV tables', () => {
+    expect(found('氏名,所属\n乙部 千尋,開発部\n鷲尾 匠,未定')).toEqual(['PERSON:乙部 千尋', 'PERSON:鷲尾 匠']);
+    expect(found('顧客名\t担当\nＭ＆Ｋトレーディング\t吉井\nみのり農園\t営業部')).toEqual(['ORG:Ｍ＆Ｋトレーディング', 'PERSON:吉井', 'ORG:みのり農園']);
+  });
+  it('finds chat display names, Latin-letter names and mentions', () => {
+    expect(found('[9:02] tanaka: おはようございます')).toEqual(['PERSON:tanaka']);
+    expect(found('Taro Yamada  10:02\n@Kenji Ito 確認お願いします。yamadaさんにも')).toEqual(['PERSON:Taro Yamada', 'PERSON:Kenji Ito', 'PERSON:yamada']);
+    expect(found('[10:00] 開会：社長挨拶\n@here 確認お願いします')).toEqual([]);
+  });
+  it('finds hiragana given names only next to an honorific', () => {
+    expect(found('けんたくんにも共有します。よしこさん（経理）')).toEqual(['PERSON:けんた', 'PERSON:よしこ']);
+    expect(found('資料がたくさんあるので、ちゃんと確認を。みなさん、おつかれさまです。')).toEqual([]);
+  });
+  it('finds a spaced name after a title and names before 先生 or 教授', () => {
+    expect(found('代表取締役　藤堂 和彦\n院長の柏木先生')).toEqual(['PERSON:藤堂 和彦', 'PERSON:柏木']);
+    expect(found('部長 会議 資料（案）\n顧問弁護士と大学教授')).toEqual([]);
+  });
+  it('finds the reading written after a name', () => {
+    expect(found('お名前：如月 遥（キサラギ ハルカ）')).toEqual(['PERSON:如月 遥', 'PERSON:キサラギ ハルカ']);
+    expect(found('高橋さん（リーダー）')).toEqual(['PERSON:高橋']);
+  });
+  it('finds project and system names from their context, then every other mention', () => {
+    expect(found('ミネルヴァ導入プロジェクト。ミネルヴァの本番は1/10')).toEqual(['PROJECT:ミネルヴァ', 'PROJECT:ミネルヴァ']);
+    expect(found('受注システム「ORCA」が停止。ORCAの復旧')).toEqual(['SYSTEM:ORCA', 'SYSTEM:ORCA']);
+    expect(found('システム導入プロジェクト、受注システム（新規）、Project Plan')).toEqual([]);
+  });
+  it('marks a company written later without its legal form', () => {
+    expect(found('株式会社エムズラボ様と打ち合わせ。エムズラボの見積を待つ。')).toEqual(['ORG:株式会社エムズラボ', 'ORG:エムズラボ']);
+  });
+});
