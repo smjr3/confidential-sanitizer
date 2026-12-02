@@ -14,6 +14,8 @@ const DIGIT = '0-9０-９';
 const PARTICLE = '(?:から|より|まで|との|には|では|の|と|は|が|を|に|へ|や|で|も|さん|様|さま|御中|殿)';
 const ORG_CHAR = `[${HAN}${KATA}${LATIN}${DIGIT}&＆・.\\-]`;
 const ORG_NAME = `(?:${ORG_CHAR}|(?!${PARTICLE})[${HIRA}])`;
+/** A hiragana word that starts a name (まるやま酒店, みずなみ銀行); not a particle and not a verb or particle ending. */
+const KANA_LEAD = `(?<![${HIRA}])(?!${PARTICLE})[${HIRA}]{2,6}(?<![たるいうくすつぬむだてでしれのにをはがともへや])`;
 const HONORIFIC = '(?:さん|様|さま|氏|殿|君|くん|ちゃん)';
 const TITLE = '(?:代表取締役社長|代表取締役|取締役|社長|副社長|会長|専務|常務|部長|副部長|次長|課長|係長|主任|主査|室長|所長|支店長|工場長|店長|院長|センター長|マネージャー|リーダー|教授|准教授|講師|先生|博士|弁護士|税理士|医師|看護師)';
 const LEGAL_FORM = '(?:株式会社|有限会社|合同会社|合資会社|合名会社|(?:一般|公益)(?:社団|財団)法人|医療法人(?:社団|財団)?|社会福祉法人|学校法人|宗教法人|独立行政法人|国立研究開発法人|国立大学法人|特定非営利活動法人|NPO法人|[（(][株有][)）]|㈱|㈲)';
@@ -21,6 +23,8 @@ const LEGAL_FORM = '(?:株式会社|有限会社|合同会社|合資会社|合�
 /** Leading words that are not part of a name ("本日ABC株式会社"). */
 const LEADING = /^(?:本日|昨日|先日|今日|明日|先週|今週|来週|今回|前回|次回|弊社|当社|貴社|御社|同社|元|旧)/u;
 const TRAILING = /(?:代表取締役社長|代表取締役|取締役|社長|会長|御中|各位|様|殿|宛て?|(?:営業|開発|総務|人事|経理|企画|技術|製造|品質|情報システム|法務|広報|管理|購買|調達|業務|財務)(?:本部|部|課|室|グループ))$/u;
+/** Endings that close an organization name, so a following word is not part of it. */
+const ORG_SUFFIX = `(?:${LEGAL_FORM}|商事|物産|工業|銀行|信用金庫|信用組合|証券|電機|製作所|建設|ホールディングス|大学|協会|財団)`;
 /** Words in front of an affix that describe a kind of thing rather than name one. */
 const GENERIC = new Set(`大手 地方 都市 外資 国内 海外 各 同 当 弊 他 主要 系列 関連 取引 協力 某 中央 ネット 地銀 メガ 民間 公立 私立 国立 県立 市立 総合 日系 上場 中小 大 小 本 新 旧 子 親
 コール サポート サービス ヘルプ カスタマー コンタクト データ 配送 物流 情報 管理 運用 監視 研修 研究 開発 技術 オペレーション ショッピング ホーム 医療 健康 文化 市民 県民 区民 地域 防災 保健 福祉 教育 イベント テスト セキュリティ ネットワーク オフィス 物流 流通 受付 窓口 相談 案内 処理 計算 試験 検査 製造 生産 組立 自社 他社 当該 該当 近く 近隣 最寄り 最寄 系 内 全
@@ -72,7 +76,7 @@ const group = (match: RegExpMatchArray, name: string): [number, number] | undefi
 
 function organizations(text: string, hits: Hit[]): void {
   // 株式会社ABC / (株)ABC
-  for (const m of text.matchAll(re(`${LEGAL_FORM}[ 　]?(?<name>${ORG_NAME}{1,30})`))) {
+  for (const m of text.matchAll(re(`${LEGAL_FORM}[ 　]?(?<name>(?:(?!${PARTICLE})[${HIRA}]{2,6}(?=[${HAN}${KATA}]))?${ORG_NAME}{1,30})`))) {
     const [s,e] = trimName(text,m.index!,group(m,'name')![1]);
     push(hits,text,s,e,'ORG',3);
   }
@@ -84,12 +88,15 @@ function organizations(text: string, hits: Hit[]): void {
     const [s] = trimName(text,ns,group(m,'name')![1]);
     push(hits,text,s,m.index!+m[0].length,'ORG',3);
   }
+  // Sample Shoji株式会社 (Latin words separated by spaces)
+  for (const m of text.matchAll(re(`(?<![A-Za-z])[A-Z][A-Za-z0-9&.\\-]*(?: [A-Za-z][A-Za-z0-9&.\\-]*){1,3}[ ]?${LEGAL_FORM}`)))
+    push(hits,text,m.index!,m.index!+m[0].length,'ORG',3);
   // Acme Corporation / Globex Inc.
   for (const m of text.matchAll(re(`\\b[A-Z][A-Za-z0-9&\\-]*(?:[ ,]+[A-Z][A-Za-z0-9&\\-]*){0,3},? (?:Inc\\.|Inc\\b|Corporation|Corp\\.|Co\\., ?Ltd\\.|Ltd\\.|LLC|K\\.K\\.|GmbH|Holdings)`)))
     push(hits,text,m.index!,m.index!+m[0].length,'ORG',3);
   // 丸星商事 / 東和銀行 / 東京大学
-  const affix = '(?:商事|物産|工業|銀行|信用金庫|信用組合|証券|電機|電力|製作所|建設|工務店|不動産|運輸|食品|製薬|化学|精機|技研|研究所|ホールディングス|システムズ|テクノロジーズ|ソリューションズ|ネットワークス|コンサルティング|大学|学園|高等学校|中学校|小学校|協会|財団|法律事務所|会計事務所|特許事務所|商店|商会)';
-  for (const m of text.matchAll(re(`(?<name>[${HAN}${KATA}${LATIN}${DIGIT}・]{1,12}?)${affix}(?![${HAN}${KATA}])`))) {
+  const affix = '(?:商事|物産|工業|銀行|信用金庫|信用組合|証券|電機|電力|製作所|建設|工務店|不動産|運輸|食品|製薬|化学|精機|技研|研究所|ホールディングス|システムズ|テクノロジーズ|ソリューションズ|ネットワークス|コンサルティング|大学|学園|高等学校|中学校|小学校|協会|財団|法律事務所|会計事務所|特許事務所|商店|商会|酒店|薬局|計器|産業|興業|通信|印刷|運送|酒造|製菓|水産)';
+  for (const m of text.matchAll(re(`(?<name>${KANA_LEAD}[${HAN}${KATA}${LATIN}${DIGIT}・]{0,12}?|[${HAN}${KATA}${LATIN}${DIGIT}・]{1,12}?)${affix}(?:(?![${HAN}${KATA}])|(?=向け|宛|様|殿|各位))`))) {
     const [ns,ne] = group(m,'name')!;
     const [s] = trimName(text,ns,ne);
     const name = text.slice(s,ne);
@@ -109,7 +116,7 @@ function facilities(text: string, hits: Hit[]): void {
   const part = `[${HAN}${KATA}${LATIN}${DIGIT}]`;
   // A short hiragana part is allowed between kanji (横浜みなと病院) unless it ends like a verb (検討した倉庫).
   const kana = `(?:(?!${PARTICLE})[${HIRA}]{1,4}(?<![たるいうくすつぬむだてでしれ]))`;
-  for (const m of text.matchAll(re(`(?<name>${part}{1,12}?(?:${kana}${part}{0,6}?)?)${affix}(?![長員${KATA}])`))) {
+  for (const m of text.matchAll(re(`(?<name>(?:${KANA_LEAD}|${part}{1,12}?)(?:${kana}?${part}{0,6}?)?)${affix}(?![長員${KATA}])`))) {
     const [ns,ne] = group(m,'name')!;
     const [s] = trimName(text,ns,ne);
     const name = text.slice(s,ne);
@@ -165,7 +172,7 @@ function people(text: string, hits: Hit[]): void {
     const name = text.slice(s,e);
     if (text[e] === '様' && SAMA_WORD.test(name)) continue;
     if (/(?:ユーザー|メンバー|スタッフ|サポート|サービス|センター|チーム|グループ|システム|ベンダー|パートナー|オーナー|クライアント)$/u.test(name)) continue;
-    if (NOT_NAME.has(name) || NOT_NAME.has(name.replace(/^ご/,'')) || /(?:者|員|方|様|長|家|社|部|課|陣|側|達|ら)$/u.test(name)) continue;
+    if (NOT_NAME.has(name) || NOT_NAME.has(name.replace(/^ご/,'')) || /(?:者|員|方|様|長|家|社|部|課|陣|側|達|ら|店|局|院|署|所|館|行|庫)$/u.test(name)) continue;
     push(hits,text,s,e,'PERSON',2);
   }
   // ABCの青柳と申します
@@ -184,29 +191,33 @@ function people(text: string, hits: Hit[]): void {
   }
 }
 
-const LABELS: { category: Category; labels: string; value: 'name' | 'line' | 'token' | 'strict' }[] = [
+const LABELS: { category: Category; labels: string; value: 'name' | 'line' | 'token' | 'strict' | 'rest' }[] = [
   { category: 'PERSON', value: 'name', labels: '氏名|名前|お名前|担当者?|作成者|承認者|申請者|報告者|責任者|代表者|依頼者|確認者|起票者|記入者|差出人|送信者|受取人|契約者|名義人?|フリガナ|ふりがな' },
   { category: 'ORG', value: 'name', labels: '会社名|社名|企業名|法人名|団体名|顧客名?|お客様名|取引先名?|クライアント名?|発注元|委託元|委託先|納品先|請求先|勤務先|所属' },
   { category: 'LOCATION', value: 'line', labels: '住所|ご住所|現住所|所在地|送付先|お届け先|届け先|配送先|本籍' },
   { category: 'SYSTEM', value: 'name', labels: 'システム名|サービス名|サーバー?名|ホスト名' },
   { category: 'PROJECT', value: 'name', labels: 'プロジェクト名|PJ名|ＰＪ名|案件名|コードネーム' },
   { category: 'PRODUCT', value: 'name', labels: '製品名|商品名|型番' },
+  { category: 'OTHER', value: 'rest', labels: '生年月日|口座名義' },
   // English labels need ":" or "=" so prose such as "Secret `NPM_TOKEN`" is left alone.
-  { category: 'OTHER', value: 'strict', labels: '[Pp]assword|PASSWORD|passwd|pwd|PWD|PW|API ?[Kk]ey|API_KEY|[Aa]ccess ?[Kk]ey|[Ss]ecret|SECRET|[Tt]oken|TOKEN' },
-  { category: 'OTHER', value: 'token', labels: 'パスワード|パスコード|暗証番号|APIキー|シークレット|トークン|認証コード|社員番号|社員ID|従業員番号|職員番号|顧客番号|顧客ID|会員番号|口座番号|証券番号|契約番号|保険証番号|免許証番号|旅券番号|パスポート番号|ユーザーID|ユーザー名|ログインID|アカウントID|アカウント名' },
+  { category: 'OTHER', value: 'strict', labels: '[Pp]assword|PASSWORD|passwd|pwd|PWD|PW|pw|[Pp]ass|PASS|[Uu]ser(?:name)?|USER(?:NAME)?|[Ll]ogin|LOGIN|[Ii][Dd]|API ?[Kk]ey|API_KEY|[Aa]ccess ?[Kk]ey|[Ss]ecret|SECRET|[Tt]oken|TOKEN' },
+  { category: 'OTHER', value: 'token', labels: 'パスワード|パスコード|暗証番号|APIキー|シークレット|トークン|認証コード|社員番号|社員ID|従業員番号|職員番号|顧客番号|顧客ID|会員番号|口座番号|証券番号|契約番号|保険証番号|運転免許証番号|免許証番号|基礎年金番号|年金番号|旅券番号|パスポート番号|ユーザーID|ユーザー名|ログインID|アカウントID|アカウント名' },
 ];
 function labelled(text: string, hits: Hit[]): void {
-  const word = `[${HAN}${KATA}${HIRA}${LATIN}${DIGIT}・&＆.\\-]`;
+  const word = `[${HAN}${KATA}${HIRA}${LATIN}${DIGIT}ｦ-ﾟ・&＆.\\-]`;
   const values = {
     // One inner space is allowed so 木村 拓也 survives but a second label does not join it.
     name: `(?<value>(?:${LEGAL_FORM}[ 　]?)?${word}+(?:[ 　]${word}+)?)`,
     line: `(?<value>[^\\n]{4,80})`,
     token: `(?:(?<topic>は)[ 　]*)?(?<value>[\\x21-\\x7e]{3,128})`,
     strict: `(?<value>[\\x21-\\x7e]{3,128})`,
+    rest: `(?<value>[^\\s　]{3,40})`,
   };
+  // 報告者：情報システム部 村井 聡 — a department in front of the name is skipped.
+  const department = `(?:${word}+?(?:本部|部|課|室|グループ|チーム|センター)[ 　]+)?`;
   for (const {category,labels,value} of LABELS) {
-    const separator = value === 'strict' ? '[ 　]*[:：=][ 　]*' : value === 'token' ? '[ 　]*[:：=]?[ 　]*' : '(?:[ 　]*[:：][ 　]*|(?<=^[ 　]*(?:' + labels + '))[ 　]+)';
-    for (const m of text.matchAll(re(`(?<![${HAN}${KATA}A-Za-z])(?:${labels})(?![A-Za-z_])${separator}${values[value]}`,'gudm'))) {
+    const separator = value === 'strict' ? '[ 　]*[:：=][ 　]*' : value === 'token' || value === 'rest' ? '[ 　]*[:：=]?[ 　]*' : '(?:[ 　]*[:：][ 　]*|(?<=^[ 　]*(?:' + labels + '))[ 　]+)';
+    for (const m of text.matchAll(re(`(?<![${HAN}${KATA}A-Za-z])(?:${labels})(?![A-Za-z_])${separator}${category === 'PERSON' && value === 'name' ? department : ''}${values[value]}`,'gudm'))) {
       let [s,e] = group(m,'value')!;
       let v = text.slice(s,e);
       // Drop honorifics and notes from names and addresses; a credential keeps every character.
@@ -219,6 +230,11 @@ function labelled(text: string, hits: Hit[]): void {
       // Hiragana in a name is the whole name or the given name (田中みなみ, 山田 さくら);
       // anything else is a sentence ("パッケージを作る").
       if (category === 'PERSON' && /[ぁ-ん]/u.test(v) && !/^(?:[\p{sc=Han}々]+[ 　]?)?[ぁ-ん]+$/u.test(v)) continue;
+      // 取引先：株式会社サンプル商事 鈴木 一郎 — the word after the space is a person, not part of the company.
+      if (category === 'ORG') {
+        const split = v.match(/^(.*\S)[ 　]+(\S+)$/u);
+        if (split && (new RegExp(`${LEGAL_FORM}.|${ORG_SUFFIX}$`,'u').test(split[1]) || surnameAt(split[2]))) e = s + split[1].length;
+      }
       if (category === 'ORG' || category === 'PERSON') [s,e] = trimName(text,s,e);
       push(hits,text,s,e,category,4);
     }
@@ -253,6 +269,11 @@ function secrets(text: string, hits: Hit[]): void {
     /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g,
   ];
   for (const shape of shapes) for (const m of text.matchAll(shape)) push(hits,text,m.index!,m.index!+m[0].length,'OTHER',5);
+  // 普通 1234567 / 当座預金 0012345 (bank account without the 口座番号 label)
+  for (const m of text.matchAll(re(`(?:普通|当座)(?:預金)?[ 　]*(?<value>[${DIGIT}]{6,8})(?![${DIGIT}])`))) {
+    const [s,e] = group(m,'value')!;
+    push(hits,text,s,e,'OTHER',4);
+  }
 }
 
 /** Addresses that start at the city (港区芝公園4-2-8) rather than the prefecture. */
@@ -292,10 +313,14 @@ function propagate(text: string, accepted: Hit[]): Hit[] {
 const resolve = (hits: Hit[]): Hit[] =>
   selectNonOverlapping([...hits].sort((a,b)=>b.rank-a.rank || (b.end-b.start)-(a.end-a.start) || a.start-b.start));
 
-export function detectContext(text: string): Candidate[] {
+/**
+ * view is the text with full-width alphanumerics and spaces folded one-for-one (see ruleView),
+ * so rules match ＡＢＣ株式会社 like ABC株式会社; candidates keep the original surface text.
+ */
+export function detectContext(text: string, view: string = text): Candidate[] {
   const hits: Hit[] = [];
-  for (const detect of [labelled,secrets,organizations,facilities,people,projects,addresses]) detect(text,hits);
+  for (const detect of [labelled,secrets,organizations,facilities,people,projects,addresses]) detect(view,hits);
   const first = resolve(hits);
-  const all = resolve([...first,...propagate(text,first)]);
+  const all = resolve([...first,...propagate(view,first)]);
   return all.sort((a,b)=>a.start-b.start).map(hit=>candidate(text,hit.start,hit.end,hit.category,'rule'));
 }

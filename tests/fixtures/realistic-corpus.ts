@@ -156,9 +156,9 @@ DBサーバ ⟦HOST:db-prod-02⟧（⟦IP:192.168.40.12⟧）のディスク容�
   },
   {
     kind: '社外メール', title: '英語混じりの海外取引先メール',
-    text: `Dear ⟦PERSON:Mr. Johnson⟧,
+    text: `Dear Mr. ⟦PERSON:Johnson⟧,
 
-Thank you for your email. ⟦PERSON:Ms. Tanaka⟧ from our Tokyo office will join the call.
+Thank you for your email. Ms. ⟦PERSON:Tanaka⟧ from our Tokyo office will join the call.
 Please find the NDA between ⟦ORG:Northwind Traders Inc.⟧ and ⟦ORG:Sample Shoji Co., Ltd.⟧ attached.
 
 Best regards,

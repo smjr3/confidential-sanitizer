@@ -72,3 +72,46 @@ describe('context rules', () => {
     expect(performance.now() - start).toBeLessThan(1000);
   });
 });
+
+describe('boundary, notation and credential fixes (2026-12-02)', () => {
+  it('splits a company and the person after an organization label', () => {
+    expect(found('取引先：株式会社サンプル商事 鈴木 一郎 様')).toEqual(['ORG:株式会社サンプル商事', 'PERSON:鈴木 一郎']);
+    expect(found('委託先：ブルーバードシステムズ株式会社 藤堂様')).toEqual(['ORG:ブルーバードシステムズ株式会社', 'PERSON:藤堂']);
+    expect(found('会社名: Acme Trading')).toEqual(['ORG:Acme Trading']);
+  });
+  it('skips a department in front of a labelled name', () => {
+    expect(found('報告者：情報システム部 村井 聡')).toEqual(['PERSON:村井 聡']);
+    expect(found('担当者：システム部 宇佐美 直')).toEqual(['PERSON:宇佐美 直']);
+  });
+  it('keeps hiragana words at the start of company names', () => {
+    expect(found('有限会社まるやま酒店（丸山社長）')).toEqual(['ORG:有限会社まるやま酒店', 'PERSON:丸山']);
+    expect(found('みずなみ銀行 渋谷支店、ひまわり信用組合向け')).toEqual(['ORG:みずなみ銀行', 'FACILITY:渋谷支店', 'ORG:ひまわり信用組合']);
+    expect(found('株式会社とは何か')).toEqual([]);
+  });
+  it('reads full-width letters, digits and spaces like half-width ones', () => {
+    expect(found('Ｓａｍｐｌｅ Ｓｈｏｊｉ株式会社')).toEqual(['ORG:Ｓａｍｐｌｅ Ｓｈｏｊｉ株式会社']);
+    expect(found('Ｎｏｒｔｈｗｉｎｄ Ｔｒａｄｅｒｓ Ｉｎｃ．')).toEqual(['ORG:Ｎｏｒｔｈｗｉｎｄ Ｔｒａｄｅｒｓ Ｉｎｃ．']);
+    expect(found('カード 4111　1111　1111　1111')).toEqual(['CREDIT_CARD:4111　1111　1111　1111']);
+    expect(found('トークン：ｘｏｘｂ－１２３４５６７８９０－ａｂｃｄｅｆｇｈｉｊ')).toEqual(['OTHER:ｘｏｘｂ－１２３４５６７８９０－ａｂｃｄｅｆｇｈｉｊ']);
+  });
+  it('finds phone numbers with parentheses or a country code', () => {
+    expect(found('TEL 03(6789)1234 / ０３（３２１０）９８７６ / +81-90-2222-3333 / +81 3 1234 5678')).toEqual([
+      'PHONE:03(6789)1234', 'PHONE:０３（３２１０）９８７６', 'PHONE:+81-90-2222-3333', 'PHONE:+81 3 1234 5678',
+    ]);
+  });
+  it('finds account names, passwords and IDs in chat and .env style', () => {
+    expect(found('user: test_admin / pass: Hanami#2026')).toEqual(['OTHER:test_admin', 'OTHER:Hanami#2026']);
+    expect(found('DB_USER=minerva_app\nADMIN_PASSWORD=Zx8-Lm4q')).toEqual(['OTHER:minerva_app', 'OTHER:Zx8-Lm4q']);
+    expect(found('運転免許証番号：301234567890 基礎年金番号：1234-567890')).toEqual(['OTHER:301234567890', 'OTHER:1234-567890']);
+    expect(found('生年月日：1988年4月12日')).toEqual(['OTHER:1988年4月12日']);
+    expect(found('普通 7654321')).toEqual(['OTHER:7654321']);
+    expect(found('postgres://app:secret@10.0.5.21:5432/db')).toEqual(['URL:postgres://app:secret@10.0.5.21:5432/db']);
+  });
+  it('finds the invoice registration number', () => {
+    expect(found('登録番号：T6012345678901')).toEqual(['CORPORATE_ID:T6012345678901']);
+  });
+  it('does not treat upper-case configuration keys as host names', () => {
+    expect(found('DB_HOST=localhost\nAPP_ENV=production\nDB_HOST_PORT=5432')).toEqual([]);
+    expect(found('db-prod-02 と srv_web01')).toEqual(['HOST:db-prod-02', 'HOST:srv_web01']);
+  });
+});
