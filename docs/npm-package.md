@@ -19,7 +19,7 @@ npm run package
 npm run test:package
 ```
 
-`packages/confidential-sanitizer-0.1.0.tgz` ができます。`npm run package` は既存テストとビルドを実行します。モデルを取得するCIの実行は不要です。モデルを含むビルドが手元にあっても、npmの収録対象は明示したファイルだけで、`dist/models/` は入りません。
+`packages/confidential-sanitizer-0.2.0.tgz` ができます。`npm run package` は既存テストとビルドを実行します。モデルを取得するCIの実行は不要です。モデルを含むビルドが手元にあっても、npmの収録対象は明示したファイルだけで、`dist/models/` は入りません。
 
 GitHubだけで作る場合は **Actions → Build npm package → Run workflow**。成功した実行の **Artifacts → confidential-sanitizer-npm** をダウンロードしてZIPを展開してください。中に上記 `.tgz` があります。これはモデル入りの `confidential-sanitizer-site` とは別の成果物です。モデル入りの配布物は「Check model build」で作成します。
 
@@ -32,7 +32,7 @@ npm install --no-audit --no-fund confidential-sanitizer
 npx --no-install confidential-sanitizer serve
 ```
 
-ダウンロードした `.tgz` を使う場合は、1行目を `npm install --no-audit --no-fund ./confidential-sanitizer-0.1.0.tgz` に置き換えます。
+ダウンロードした `.tgz` を使う場合は、1行目を `npm install --no-audit --no-fund ./confidential-sanitizer-0.2.0.tgz` に置き換えます。
 
 表示された `http://127.0.0.1:4173/` を開きます。終了はCtrl+Cです。Windowsではインストール後の `node_modules/confidential-sanitizer/preview.bat` でも起動できます。追加のnpm取得やビルドは行いません。
 
